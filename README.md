@@ -199,4 +199,6 @@ Configure baud rate, framing and flow control on the host. The bridge carries se
 
 ---
 
+The retained upstream Meson build uses owner-only regular files for serial logs. The native wio commands above do not enable file logging.
+
 Based on [tio](https://github.com/tio/tio/commit/6fb3a64) · [Authors](AUTHORS) · [GPL-2.0-or-later](COPYING)

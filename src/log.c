@@ -1,3 +1,4 @@
+/* Modified for wio, 2026-12-12. */
 /*
  * tio - a serial device I/O tool
  *
@@ -21,6 +22,9 @@
 
 #define _GNU_SOURCE // To access vasprintf
 #include <sys/time.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
 #include <libgen.h>
 #include <errno.h>
 #include "print.h"
@@ -37,13 +41,13 @@ static const char *log_filename = NULL;
 static char *date_time(void)
 {
     static char date_time_string[50];
-    struct tm *tm;
+    struct tm calendar;
     struct timeval tv;
 
     gettimeofday(&tv, NULL);
 
-    tm = localtime(&tv.tv_sec);
-    strftime(date_time_string, sizeof(date_time_string), "%Y-%m-%dT%H:%M:%S", tm);
+    if (!localtime_r(&tv.tv_sec, &calendar)) return "unknown";
+    strftime(date_time_string, sizeof(date_time_string), "%Y-%m-%dT%H:%M:%S", &calendar);
 
     return date_time_string;
 }
@@ -89,16 +93,25 @@ int log_open(const char *filename)
 
     log_filename = filename;
 
-    // Open log file
-    if (option.log_append)
+    int flags = O_CREAT | O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC;
+    int fd = open(filename, flags | (option.log_append ? O_APPEND : 0), 0600);
+    fp = NULL;
+    if (fd >= 0)
     {
-        // Append to existing log file
-        fp = fopen(filename, "a+");
-    }
-    else
-    {
-        // Truncate existing log file
-        fp = fopen(filename, "w+");
+        struct stat info;
+        if (fstat(fd, &info) == 0)
+        {
+            if (!S_ISREG(info.st_mode) || info.st_uid != geteuid() || info.st_nlink != 1)
+                errno = EPERM;
+            else if (!fchmod(fd, 0600) && (option.log_append || !ftruncate(fd, 0)))
+                fp = fdopen(fd, option.log_append ? "a+" : "w+");
+        }
+        if (!fp)
+        {
+            int error = errno;
+            close(fd);
+            errno = error;
+        }
     }
     if (fp == NULL)
     {
