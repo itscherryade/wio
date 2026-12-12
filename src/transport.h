@@ -9,13 +9,15 @@
 #define MAX_PAYLOAD 8192
 #define KEY_BYTES 32
 #define HANDSHAKE_MS 8000
-enum frame_kind { SERIAL_BYTES = 1 };
+enum frame_kind { SERIAL_BYTES = 1, MEMBERS = 2, ACTIVITY = 3 };
 
 struct channel {
     SOCKET socket;
     mbedtls_ssl_context ssl;
     ULONGLONG deadline;
-    bool authenticated;
+    bool authenticated, stalled;
+    unsigned char id;
+    ULONGLONG notify_after;
     unsigned char frame[3 + MAX_PAYLOAD];
     size_t used;
 };

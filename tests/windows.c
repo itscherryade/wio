@@ -142,7 +142,8 @@ static struct channel *join_bridge(HANDLE serial, struct sockaddr_storage *addr,
 static int next_frame(struct channel *client)
 {
     int n;
-    while (!(n = read_frame(client))) Sleep(1);
+    char tmp[MAX_PAYLOAD];
+    while (!(n = client_read(client, tmp))) Sleep(1);
     return n;
 }
 
@@ -187,10 +188,12 @@ static void bridge(const char *spec)
     while (peer_count == MAX_PEERS) assert(bridge_io(serial, NULL, 0));
     clients[0] = join_bridge(serial, &addr, len, &client_config);
     assert(clients[0] && peer_count == MAX_PEERS);
+    assert(view.count == MAX_PEERS);
     assert(bridge_io(serial, message, sizeof message));
     for (int i = 0; i < MAX_PEERS; i++) {
         char bytes[sizeof message];
         assert(next_frame(clients[i]) == sizeof bytes);
+        assert(view.count == MAX_PEERS && view.self == i + 1);
         memcpy(bytes, clients[i]->frame + 3, sizeof bytes);
         assert(!memcmp(bytes, message, sizeof bytes));
         assert(send_frame(clients[i], SERIAL_BYTES, message, sizeof message));
@@ -201,7 +204,30 @@ static void bridge(const char *spec)
         }
         assert(ReadFile(capture, bytes, sizeof bytes, &available, NULL));
         assert(available == sizeof bytes && !memcmp(bytes, message, sizeof bytes));
+        assert(view.writer == i + 1);
     }
+    // Each client got exactly seven one-byte alerts, never its own keystrokes.
+    announce_writer(NULL);
+    assert(bridge_io(serial, message, sizeof message));
+    for (int i = 0; i < MAX_PEERS; i++) {
+        for (int sender = 1; sender <= MAX_PEERS + 1; sender++) {
+            if (sender == i + 1) continue;
+            int n;
+            while (!(n = read_frame(clients[i]))) Sleep(1);
+            assert(n == 1 && clients[i]->frame[0] == ACTIVITY);
+            assert(clients[i]->frame[3] == (sender > MAX_PEERS ? 0 : sender));
+        }
+        assert(next_frame(clients[i]) == sizeof message);
+        assert(!memcmp(clients[i]->frame + 3, message, sizeof message));
+    }
+    // Forged control frames from clients must never reach the serial device.
+    assert(send_frame(clients[0], ACTIVITY, message, 1));
+    while (peer_count == MAX_PEERS) assert(bridge_io(serial, NULL, 0));
+    assert(view.count == MAX_PEERS - 1);
+    assert(PeekNamedPipe(capture, NULL, 0, NULL, &idle, NULL) && idle == 0);
+    view.expires = GetTickCount64();
+    status_draw();
+    assert(!view.expires);
     for (int i = 0; i < MAX_PEERS; i++) close_channel(clients[i]);
     stop_bridge();
     CloseHandle(capture);

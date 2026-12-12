@@ -111,6 +111,16 @@ graph LR
     linkStyle default stroke:#66849b,stroke-width:2px
 ```
 
+### Session status
+
+On interactive Windows consoles, the bottom row shows the number of authenticated TCP clients. The host is excluded from the count. When a different session writes to the UART, the row highlights the writer for two seconds.
+
+```text
+ TCP 3/8  |  Client #2 sending  |  TLS 1.3  |  Client #1  |  Ctrl-T ?
+```
+
+Client numbers identify connections and may be reused after disconnect. The host and other clients see an activity signal, never a copy of the input in the notification. The target can still echo input to every client. These alerts do not lock the console. With redirected output, status goes to stderr and stdout carries only device data.
+
 **Local sharing.** Start the bridge in one PowerShell session and connect from another.
 
 ```powershell
