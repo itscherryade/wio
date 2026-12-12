@@ -65,15 +65,35 @@ Expect `Connected to COM12 at 115200 baud`. You may see boot messages. A quiet d
 
 RS-232 connects two physical endpoints. Windows gives one process exclusive access to the COM port. If one terminal is running `wio COM3`, another direct open of COM3 fails or waits for the port to become available. Separate COM ports can run independent sessions.
 
-For several viewers, let one wio process own COM3. It copies the device's output to every connected client. All writers share one input stream and one device state.
+One wio process opens COM3 and shares it with up to eight TCP clients. Each client sees the same device output. Anything a client types goes back to the same device.
 
 ```mermaid
-flowchart LR
-    device["RS-232 device"] <-->|"One cable"| port["COM3"]
-    port <-->|"Exclusive access"| host["wio bridge"]
-    host <-->|"TCP"| first["Terminal A"]
-    host <-->|"TCP"| second["Terminal B"]
-    host <-->|"TCP"| more["Terminals C through H"]
+graph LR
+    device(["RS-232 device"])
+    subgraph host["Windows host"]
+        port["COM3"]
+        bridge["wio bridge<br/>TCP port 5000"]
+        port <--> bridge
+    end
+    subgraph clients["Up to 8 TCP clients"]
+        one["PowerShell A"]
+        two["PowerShell B"]
+        more["More clients"]
+    end
+    device <--> port
+    bridge <--> one
+    bridge <--> two
+    bridge <--> more
+
+    classDef serial fill:#fff0d6,stroke:#b66a10,color:#542e05,stroke-width:2px
+    classDef hub fill:#104e57,stroke:#0d4249,color:#fff,stroke-width:2px
+    classDef terminal fill:#e8f1ff,stroke:#4874aa,color:#173c68
+    class device,port serial
+    class bridge hub
+    class one,two,more terminal
+    style host fill:#eef8f6,stroke:#71a59b,color:#143f3c
+    style clients fill:#f4f7fc,stroke:#9eb8d9,color:#173c68
+    linkStyle default stroke:#66849b,stroke-width:2px
 ```
 
 ### Share a console on this computer
