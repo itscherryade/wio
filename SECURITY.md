@@ -19,12 +19,6 @@ Security fixes target the latest main branch. Development builds and older snaps
 
 ## Review a pull request
 
-All changes to main require a pull request. Only @itscherryade may authorize a merge. After reviewing the diff and checks, the owner opens the **Owner review** run and selects **Review deployments** for **owner-approval**. This records permission for that revision, including for an owner-authored PR. The job runs no contributor code and deploys nothing. New commits need fresh approval.
+All changes to main require a pull request, passing Windows analysis and packaging checks, and resolved discussions. Direct pushes, force pushes and deletion are blocked for administrators too.
 
-### Check a change before approving it
-
-1. Open the pull request and review **Files changed** and the latest commit ID. Confirm that the Windows build and installer checks passed.
-2. In **Checks**, open **Owner review** and follow the link to the workflow run. Confirm the revision matches the PR.
-3. Select **Review deployments**, select **owner-approval**, and approve or reject the revision. An ordinary review or comment cannot satisfy this gate.
-
-The CODEOWNERS file routes review requests to @itscherryade. The protected environment enforces the personal decision even for PRs opened by the owner. Direct pushes, force pushes and deletion of main are blocked for administrators too.
+Anyone can leave a review. Only users with write access can merge. Currently @itscherryade is the sole maintainer. A separate approving review is not required, so the maintainer can merge their own pull requests. Release publication has its own approval step.
