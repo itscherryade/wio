@@ -28,35 +28,12 @@ foreach ($case in 'tcp://localhost:0','tcp://[::1]:65536','tcp://host:123 -b 960
 }
 Write-Host 'CLI tests passed'
 
-foreach ($ip in [Net.IPAddress]::Loopback, [Net.IPAddress]::IPv6Loopback) {
-    $listener = [Net.Sockets.TcpListener]::new($ip,0)
-    $listener.Start()
-    $info = [Diagnostics.ProcessStartInfo]::new($exe, "-n tcp://$($listener.LocalEndpoint)")
-    $info.UseShellExecute = $false
-    $info.RedirectStandardInput = $info.RedirectStandardOutput = $true
-    $proc = [Diagnostics.Process]::Start($info)
-    $peer = $null
-    try {
-        $accept = $listener.AcceptTcpClientAsync()
-        if (!$accept.Wait(5000)) { throw "Connection timeout on $ip" }
-        $peer = $accept.Result
-        $peer.ReceiveTimeout = 5000
-        $stream = $peer.GetStream()
-        $bytes = [byte[]](0..255)
-        $proc.StandardInput.BaseStream.Write($bytes,0,$bytes.Length)
-        $proc.StandardInput.BaseStream.Close()
-        foreach ($b in $bytes) { if ($stream.ReadByte() -ne $b) { throw 'TCP send mismatch' } }
-        if ($stream.ReadByte() -ne -1) { throw 'Expected TCP half-close' }
-        $stream.Write($bytes,0,$bytes.Length)
-        $peer.Close()
-        if (!$proc.WaitForExit(5000) -or $proc.ExitCode) { throw 'TCP client did not exit cleanly' }
-        foreach ($b in $bytes) {
-            if ($proc.StandardOutput.BaseStream.ReadByte() -ne $b) { throw 'TCP receive mismatch' }
-        }
-    } finally {
-        if ($peer) { $peer.Close() }
-        $listener.Stop()
-        if (!$proc.HasExited) { $proc.Kill() }
-    }
-    Write-Host "TCP loopback passed on $ip"
-}
+# Misconfigured clients must fail closed before attempting a connection.
+$previous = $env:WIO_KEY_FILE
+try {
+    $env:WIO_KEY_FILE = Join-Path $PSScriptRoot 'build/missing-key'
+    & $exe -n tcp://127.0.0.1:1
+    if ($LASTEXITCODE -ne 1) { throw 'Missing key was not rejected' }
+} finally { $env:WIO_KEY_FILE = $previous }
+# Avoid propagating the expected failure from the negative test.
+& $exe --version

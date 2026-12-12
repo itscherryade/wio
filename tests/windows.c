@@ -110,13 +110,41 @@ static void transfer(void)
     ready = CreateEvent(NULL, FALSE, TRUE, NULL);
     consumed = CreateEvent(NULL, FALSE, FALSE, NULL);
     HANDLE worker = CreateThread(NULL, 0, peer, server, 0, NULL);
-    assert(worker && session(port, INVALID_SOCKET) == DONE);
+    assert(worker && session(port, NULL) == DONE);
     assert(WaitForSingleObject(worker, 2000) == WAIT_OBJECT_0);
     char data[2 * sizeof message];
     DWORD got;
     assert(ReadFile(capture, data, sizeof data, &got, NULL));
     assert(got == sizeof data && !memcmp(data, message, sizeof message));
     assert(!memcmp(data + sizeof message, message, sizeof message));
+}
+
+static struct channel *join_bridge(HANDLE serial, struct sockaddr_storage *addr, int len,
+                                   mbedtls_ssl_config *config)
+{
+    SOCKET sock = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    assert(!connect(sock, (struct sockaddr *)addr, len));
+    int before = peer_count;
+    struct channel *client = open_channel(sock, config);
+    assert(client);
+    for (;;) {
+        int state = handshake(client);
+        assert(bridge_io(serial, NULL, 0));
+        if (state < 0 || peer_count == before) {
+            close_channel(client);
+            return NULL;
+        }
+        if (state && peers[before]->authenticated) return client;
+        Sleep(1);
+    }
+}
+
+static int next_frame(struct channel *client)
+{
+    int n;
+    char tmp[MAX_PAYLOAD];
+    while (!(n = client_read(client, tmp))) Sleep(1);
+    return n;
 }
 
 static void bridge(const char *spec)
@@ -129,12 +157,23 @@ static void bridge(const char *spec)
     assert(!getsockname(listener, (struct sockaddr *)&addr, &len));
     HANDLE capture, serial;
     assert(CreatePipe(&capture, &serial, NULL, 0));
-    SOCKET clients[MAX_PEERS];
+    // Neither plaintext nor a different 256-bit secret may reach the UART.
+    SOCKET plain = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    assert(!connect(plain, (struct sockaddr *)&addr, len));
+    assert(send(plain, message, sizeof message, 0) == sizeof message);
+    closesocket(plain);
+    do { assert(bridge_io(serial, NULL, 0)); } while (peer_count);
+    unsigned char wrong[KEY_BYTES] = {1};
+    mbedtls_ssl_config bad;
+    assert(configure_tls(&bad, MBEDTLS_SSL_IS_CLIENT, wrong));
+    assert(!join_bridge(serial, &addr, len, &bad));
+    mbedtls_ssl_config_free(&bad);
+    DWORD idle;
+    assert(!peer_count && PeekNamedPipe(capture, NULL, 0, NULL, &idle, NULL) && idle == 0);
+    struct channel *clients[MAX_PEERS];
     for (int i = 0; i < MAX_PEERS; i++) {
-        clients[i] = socket(family, SOCK_STREAM, IPPROTO_TCP);
-        assert(!connect(clients[i], (struct sockaddr *)&addr, len));
-        assert(bridge_io(serial, NULL, 0));
-        assert(peer_count == i + 1);
+        clients[i] = join_bridge(serial, &addr, len, &client_config);
+        assert(clients[i] && peer_count == i + 1);
     }
     // A saturated bridge closes the extra connection without evicting a peer.
     SOCKET extra = socket(family, SOCK_STREAM, IPPROTO_TCP);
@@ -145,18 +184,19 @@ static void bridge(const char *spec)
     assert(peer_count == MAX_PEERS);
     closesocket(extra);
 
-    closesocket(clients[0]);
+    close_channel(clients[0]);
     while (peer_count == MAX_PEERS) assert(bridge_io(serial, NULL, 0));
-    clients[0] = socket(family, SOCK_STREAM, IPPROTO_TCP);
-    assert(!connect(clients[0], (struct sockaddr *)&addr, len));
-    assert(bridge_io(serial, NULL, 0) && peer_count == MAX_PEERS);
-
+    clients[0] = join_bridge(serial, &addr, len, &client_config);
+    assert(clients[0] && peer_count == MAX_PEERS);
+    assert(view.count == MAX_PEERS);
     assert(bridge_io(serial, message, sizeof message));
     for (int i = 0; i < MAX_PEERS; i++) {
         char bytes[sizeof message];
-        assert(recv(clients[i], bytes, sizeof bytes, MSG_WAITALL) == sizeof bytes);
+        assert(next_frame(clients[i]) == sizeof bytes);
+        assert(view.count == MAX_PEERS && view.self == i + 1);
+        memcpy(bytes, clients[i]->frame + 3, sizeof bytes);
         assert(!memcmp(bytes, message, sizeof bytes));
-        assert(send_all(clients[i], message, sizeof message));
+        assert(send_frame(clients[i], SERIAL_BYTES, message, sizeof message));
         DWORD available = 0;
         while (available < sizeof bytes) {
             assert(bridge_io(serial, NULL, 0));
@@ -164,8 +204,31 @@ static void bridge(const char *spec)
         }
         assert(ReadFile(capture, bytes, sizeof bytes, &available, NULL));
         assert(available == sizeof bytes && !memcmp(bytes, message, sizeof bytes));
+        assert(view.writer == i + 1);
     }
-    for (int i = 0; i < MAX_PEERS; i++) closesocket(clients[i]);
+    // Each client got exactly seven one-byte alerts, never its own keystrokes.
+    announce_writer(NULL);
+    assert(bridge_io(serial, message, sizeof message));
+    for (int i = 0; i < MAX_PEERS; i++) {
+        for (int sender = 1; sender <= MAX_PEERS + 1; sender++) {
+            if (sender == i + 1) continue;
+            int n;
+            while (!(n = read_frame(clients[i]))) Sleep(1);
+            assert(n == 1 && clients[i]->frame[0] == ACTIVITY);
+            assert(clients[i]->frame[3] == (sender > MAX_PEERS ? 0 : sender));
+        }
+        assert(next_frame(clients[i]) == sizeof message);
+        assert(!memcmp(clients[i]->frame + 3, message, sizeof message));
+    }
+    // Forged control frames from clients must never reach the serial device.
+    assert(send_frame(clients[0], ACTIVITY, message, 1));
+    while (peer_count == MAX_PEERS) assert(bridge_io(serial, NULL, 0));
+    assert(view.count == MAX_PEERS - 1);
+    assert(PeekNamedPipe(capture, NULL, 0, NULL, &idle, NULL) && idle == 0);
+    view.expires = GetTickCount64();
+    status_draw();
+    assert(!view.expires);
+    for (int i = 0; i < MAX_PEERS; i++) close_channel(clients[i]);
     stop_bridge();
     CloseHandle(capture);
     CloseHandle(serial);
@@ -175,10 +238,13 @@ int main(void)
 {
     WSADATA wsa;
     assert(!WSAStartup(MAKEWORD(2,2), &wsa));
+    unsigned char test_key[KEY_BYTES] = {42};
+    assert(init_tls(test_key));
     assert(!bridge_address("inet:65536") && !bridge_address("inet6:0"));
     assert(bridge_address("inet:5000") && !strcmp(bind_address, "0.0.0.0"));
     bridge("inet:127.0.0.1:5000");
     bridge("inet6:[::1]:5000");
+    free_tls();
     WSACleanup();
     puts("IPv4 and IPv6 multi-client bridge passed");
     picker();

@@ -15,6 +15,13 @@ try {
     & tar.exe -xf "$bundle/source.zip" -C $source.FullName
     if ($LASTEXITCODE) { throw 'Could not extract source' }
     & "$source/build.ps1" -Test
+    # Include the exact statically linked dependency in each source distribution.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::Open("$bundle/source.zip", 'Update')
+    try {
+        $dep = 'mbedtls-3.6.8.tar.bz2'
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, "$source/build/$dep", $dep) | Out-Null
+    } finally { $archive.Dispose() }
     foreach ($file in 'wio.exe','LICENSE','COPYING','AUTHORS','README.md') {
         Copy-Item -LiteralPath "$source/$file" -Destination $bundle.FullName
     }

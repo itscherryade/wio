@@ -14,6 +14,7 @@
 #undef PARITY_MARK
 #undef PARITY_SPACE
 #include "options.h"
+#include "transport.h"
 
 static char hostname[256], service[6];
 
@@ -65,20 +66,12 @@ static SOCKET dial(void)
     return sock;
 }
 
-static bool send_all(SOCKET sock, const char *buf, int size)
-{
-    while (size) {
-        int n = send(sock, buf, size, 0);
-        if (n <= 0) return false;
-        buf += n;
-        size -= n;
-    }
-    return true;
-}
-
 #define MAX_PEERS 8
+#include "status.h"
+static bool membership_changed;
+static ULONGLONG host_notify_after;
 static SOCKET listener = INVALID_SOCKET;
-static SOCKET peers[MAX_PEERS];
+static struct channel *peers[MAX_PEERS];
 static int peer_count;
 static int family;
 static char bind_address[INET6_ADDRSTRLEN];
@@ -126,27 +119,31 @@ static bool start_bridge(void)
 
 static void drop_peer(int i)
 {
-    closesocket(peers[i]);
+    if (peers[i]->authenticated) membership_changed = true;
+    close_channel(peers[i]);
     peers[i] = peers[--peer_count];
 }
 
 static void stop_bridge(void)
 {
+    host_notify_after = 0;
     while (peer_count) drop_peer(0);
+    membership_changed = false;
     closesocket(listener);
     listener = INVALID_SOCKET;
 }
 
 static void usage(void)
 {
-    puts("wio [options] [COM12 | tcp://host:port] | wio --list\n"
+    puts("TCP requires TLS 1.3 and a shared key (WIO_KEY_FILE or local default).\n"
+         "wio [options] [COM12 | tcp://host:port] | wio --list\n"
          "  No target: choose a COM port or TCP connection interactively\n"
          "  -b --baudrate BPS      115200\n"
          "  -d --databits 5..8     8\n"
          "  -s --stopbits 1|2      1\n"
          "  -p --parity none|odd|even|mark|space\n"
          "  -f --flow none|hard|soft\n"
-         "  -S --socket inet:PORT | inet6:PORT   share COM on all interfaces (raw, unauthenticated)\n"
+         "  -S --socket inet:PORT | inet6:PORT   share COM on all interfaces (TLS 1.3)\n"
          "              inet:127.0.0.1:PORT     restrict to local clients\n"
          "  -n --no-reconnect     exit on disconnect\n"
          "  -e --local-echo       echo keyboard input\n"
@@ -404,7 +401,7 @@ static int parse_args(int argc, char **argv)
             case 'e': option.local_echo = true; break;
             case 'l': exit(list_ports());
             case 'h': usage(); exit(0);
-            case 'v': puts("wio (upstream 6fb3a64)"); exit(0);
+            case 'v': puts("wio (TLS 1.3, console protocol v1, upstream 6fb3a64)"); exit(0);
             default: return 0;
             }
         }
@@ -468,63 +465,125 @@ static bool write_all(HANDLE h, const char *buf, DWORD n)
     return true;
 }
 
+static void assign_id(struct channel *c)
+{
+    bool taken[MAX_PEERS + 1] = {0};
+    for (int i = 0; i < peer_count; i++) taken[peers[i]->id] = true;
+    for (unsigned char id = 1; id <= MAX_PEERS; id++) {
+        if (taken[id]) continue;
+        c->id = id;
+        membership_changed = true;
+        return;
+    }
+}
+
+static void announce_members(void)
+{
+    while (membership_changed) {
+        membership_changed = false;
+        unsigned char count = 0;
+        for (int i = 0; i < peer_count; i++) if (peers[i]->authenticated) count++;
+        for (int i = peer_count - 1; i >= 0; i--) {
+            struct channel *c = peers[i];
+            unsigned char data[] = {count, c->id};
+            if (c->authenticated && !send_frame(c, MEMBERS, data, sizeof data)) drop_peer(i);
+        }
+        if (!membership_changed) status_count(count, 0);
+    }
+}
+
+// Coalesce bursts, never include keystrokes and exclude the sender.
+static void announce_writer(struct channel *source)
+{
+    ULONGLONG *next = source ? &source->notify_after : &host_notify_after;
+    ULONGLONG now = GetTickCount64();
+    if (*next > now) return;
+    *next = now + 750;
+    unsigned char writer = source ? source->id : 0;
+    if (source) status_alert(writer);
+    for (int i = 0; i < peer_count; i++) {
+        struct channel *c = peers[i];
+        if (c != source && c->authenticated && !send_frame(c, ACTIVITY, &writer, 1))
+            c->stalled = true; // defer removal until the current iteration finishes
+    }
+}
+
+static int client_read(struct channel *remote, char *data)
+{
+    int n = read_frame(remote);
+    if (n <= 0) return n;
+    unsigned char *payload = remote->frame + 3;
+    switch (remote->frame[0]) {
+    case SERIAL_BYTES:
+        memcpy(data, payload, (size_t)n);
+        return n;
+    case MEMBERS:
+        if (n != 2 || !payload[0] || payload[0] > MAX_PEERS ||
+            !payload[1] || payload[1] > MAX_PEERS) return -1;
+        status_count(payload[0], payload[1]);
+        return 0;
+    case ACTIVITY:
+        if (n != 1 || payload[0] > MAX_PEERS) return -1;
+        status_alert(payload[0]);
+        return 0;
+    default: return -1;
+    }
+}
+
 // Keep slow clients from blocking serial reads or other clients.
 static bool bridge_io(HANDLE port, const char *data, int size)
 {
     SOCKET incoming = accept(listener, NULL, NULL);
     if (incoming != INVALID_SOCKET) {
         if (peer_count == MAX_PEERS) closesocket(incoming);
-        else peers[peer_count++] = incoming;
+        else {
+            struct channel *c = open_channel(incoming, &server_config);
+            if (c) peers[peer_count++] = c;
+        }
     } else if (WSAGetLastError() != WSAEWOULDBLOCK) return false;
 
     for (int i = peer_count - 1; i >= 0; i--) {
-        char bytes[4096];
-        int n = recv(peers[i], bytes, sizeof bytes, 0);
-        if (!n || (n < 0 && WSAGetLastError() != WSAEWOULDBLOCK)) {
-            drop_peer(i);
-            continue;
-        }
-        if (n > 0 && !write_all(port, bytes, (DWORD)n)) return false;
-        if (size && !send_all(peers[i], data, size)) {
-            fprintf(stderr, "Dropping stalled or disconnected TCP client\n");
-            drop_peer(i);
-        }
+        struct channel *c = peers[i];
+        if (c->stalled) { drop_peer(i); continue; }
+        int state = handshake(c);
+        if (!state) continue;
+        if (state < 0) { drop_peer(i); continue; }
+        if (!c->id) assign_id(c);
+        int n = read_frame(c);
+        if (n < 0 || (n && c->frame[0] != SERIAL_BYTES)) { drop_peer(i); continue; }
+        if (n && !write_all(port, (const char *)c->frame + 3, (DWORD)n)) return false;
+        if (n) announce_writer(c);
+        if (size && !send_frame(c, SERIAL_BYTES, data, (size_t)size)) drop_peer(i);
     }
+    announce_members();
     return true;
 }
 
 enum result { DONE, RETRY, FAILED };
 
-static enum result session(HANDLE port, SOCKET sock)
+static enum result session(HANDLE port, struct channel *remote)
 {
-    bool tcp = sock != INVALID_SOCKET, eof = false;
+    bool tcp = remote != NULL;
     bool prefix = false, dtr = true, rts = true;
     char data[8192];
     for (;;) {
         DWORD received = 0;
+        if (tcp || option.socket) status_draw();
         if (tcp) {
-            WSAPOLLFD fd = {sock, POLLRDNORM, 0};
-            int pending = WSAPoll(&fd, 1, eof ? 100 : 0);
-            if (pending < 0) return eof ? FAILED : RETRY;
-            if (pending) {
-                int n = recv(sock, data, sizeof data, 0);
-                if (!n) return (eof || option.no_reconnect) ? DONE : RETRY;
-                if (n < 0) return eof ? FAILED : RETRY;
-                received = (DWORD)n;
-            }
+            int n = client_read(remote, data);
+            if (n < 0) return option.no_reconnect ? DONE : RETRY;
+            received = (DWORD)n;
         } else if (!ReadFile(port, data, sizeof data, &received, NULL)) return RETRY;
         if (listener != INVALID_SOCKET && !bridge_io(port, data, (int)received)) return FAILED;
         if (received && !write_all(output, data, received)) return FAILED;
-        if (eof) continue;
         if (WaitForSingleObject(ready, received ? 0 : 10) != WAIT_OBJECT_0) continue;
         if (!length) {
             // A bridge can run with stdin redirected from an empty file.
             if (listener != INVALID_SOCKET && !interactive && !input_error) continue;
             if (input_error) { SetLastError(input_error); return FAILED; }
             if (tcp) {
-                if (shutdown(sock, SD_SEND)) return FAILED;
-                eof = true;
-                continue;
+                mbedtls_ssl_close_notify(&remote->ssl);
+                return DONE;
             }
             if (!interactive && !FlushFileBuffers(port)) return FAILED;
             return DONE;
@@ -576,7 +635,8 @@ static enum result session(HANDLE port, SOCKET sock)
             }
             keyboard[count++] = c;
         }
-        if (tcp ? !send_all(sock, keyboard, (int)count) : !write_all(port, keyboard, count)) return FAILED;
+        if (count && !(tcp ? send_frame(remote, SERIAL_BYTES, keyboard, count) : write_all(port, keyboard, count))) return FAILED;
+        if (count && option.socket) announce_writer(NULL);
         if (option.local_echo && !write_all(output, keyboard, count)) return FAILED;
         SetEvent(consumed);
     }
@@ -599,7 +659,19 @@ static int run(int n)
         HANDLE port = tcp ? INVALID_HANDLE_VALUE : CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL,
                                   OPEN_EXISTING, 0, NULL);
         if (port != INVALID_HANDLE_VALUE || sock != INVALID_SOCKET) {
-            if (!tcp) {
+            struct channel *remote = NULL;
+            if (tcp) {
+                remote = open_channel(sock, &client_config);
+                if (!remote) return 1;
+                int state;
+                while (!(state = handshake(remote))) Sleep(5);
+                if (state < 0) {
+                    fprintf(stderr, "TLS handshake failed. Check the shared key and wio versions.\n");
+                    close_channel(remote);
+                    return 1;
+                }
+                fprintf(stderr, "TLS 1.3 connected to %s:%s\n", hostname, service);
+            } else {
                 DCB d = {0};
                 d.DCBlength = sizeof d;
                 COMMTIMEOUTS timeouts = {MAXDWORD, 0, 0, 10, 2000};
@@ -610,14 +682,14 @@ static int run(int n)
                     CloseHandle(port);
                     return 1;
                 }
-            } else fprintf(stderr, "Connected to %s:%s\n", hostname, service);
+            }
             if (option.socket) {
                 if (!start_bridge()) {
                     fprintf(stderr, "Cannot listen on %s (%d)\n", option.socket, WSAGetLastError());
                     CloseHandle(port);
                     return 1;
                 }
-                fprintf(stderr, "Listening on %s (unencrypted, no authentication)\n", option.socket);
+                fprintf(stderr, "Listening on %s (TLS 1.3, shared key)\n", option.socket);
             }
             if (!started) {
                 if (interactive) {
@@ -631,10 +703,12 @@ static int run(int n)
             }
             if (!tcp)
                 fprintf(stderr, "Connected to COM%d at %d baud\n", n, option.baudrate);
-            enum result result = session(port, sock);
+            if (tcp || option.socket) status_begin();
+            enum result result = session(port, remote);
             DWORD error = GetLastError();
+            status_end();
             if (option.socket) stop_bridge();
-            if (tcp) closesocket(sock); else CloseHandle(port);
+            if (tcp) close_channel(remote); else CloseHandle(port);
             if (result == DONE) return 0;
             if (tcp) fprintf(stderr, "TCP disconnected\n");
             else fprintf(stderr, "I/O error on COM%d (%lu)\n", n, error);
@@ -674,7 +748,19 @@ int main(int argc, char **argv)
         WSACleanup();
         return 2;
     }
+    if (network) {
+        unsigned char key[KEY_BYTES];
+        bool ok = load_key(option.socket != NULL, key) && init_tls(key);
+        SecureZeroMemory(key, sizeof key);
+        if (!ok) {
+            fprintf(stderr, "TLS setup failed. Check WIO_KEY_FILE or %%LOCALAPPDATA%%\\wio\\bridge.key (32 binary bytes).\n");
+            WSACleanup();
+            return 1;
+        }
+    }
+    atexit(status_end);
     int status = run(n);
+    if (network) free_tls();
     if (network) WSACleanup();
     return status;
 }

@@ -2,7 +2,7 @@
 
 ## Build from source
 
-Install Visual Studio 2022 Build Tools with **Desktop development with C++** and a Windows SDK. In PowerShell at the repository root, run
+Install Visual Studio 2022 Build Tools with **Desktop development with C++** including CMake tools, Ninja and a Windows SDK. The first build downloads checksum-pinned Mbed TLS 3.6.8 and builds it statically under GPL-2.0-or-later. The distributed source ZIP includes the matching dependency archive for offline builds. In PowerShell at the repository root, run
 
 ```powershell
 .\build.ps1 -Test

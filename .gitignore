@@ -3,3 +3,5 @@
 *.swp
 .cache
 /wio.exe
+*.key
+/mbedtls-*.tar.bz2

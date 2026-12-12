@@ -20,7 +20,7 @@ Run `wio` without a target to open the interactive picker. Use **↑/↓** to na
 
 Serial options limit the picker to COM connections. Explicit targets bypass it. For scripts and redirected stdin, supply a COM name or TCP URI.
 
-The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml?query=branch%3Amain) after Preview 2. For Preview 2, use the commands below.
+The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml?query=branch%3Amain) after Preview 2. Preview 2 uses plaintext TCP. Use it for local serial only. Build both ends from current source for encrypted sharing. The Windows build downloads and verifies Mbed TLS on first use.
 
 ## Bring up a board
 
@@ -70,6 +70,16 @@ Press **Ctrl-T**, then the command key. The serial line controls run on the Wind
 
 ## Share a lab UART over TCP
 
+**Development builds require TLS 1.3 on both ends.** Preview 2 uses plaintext and cannot connect to this protocol. Use the same current build on the host and clients. There is no plaintext fallback.
+
+The first bridge launch creates a random 32-byte key at `%LOCALAPPDATA%\wio\bridge.key` for the current Windows user. Local clients use it automatically. For remote workstations, copy that file through a trusted channel into a private directory. Point PowerShell at the copy before connecting.
+
+```powershell
+$env:WIO_KEY_FILE = "$HOME\.wio\lab.key"
+```
+
+The override applies to hosts and clients and must name an existing binary key. Anyone with the key can operate the console or impersonate the host. To revoke it, stop the bridge, replace the shared key and provision each trusted client again.
+
 One wio process holds the exclusive COM handle. Every client sees the same serial output and can write to the same console. Coordinate input, especially during autoboot. A second client joins the existing session, including any authenticated shell.
 
 ```mermaid
@@ -77,7 +87,7 @@ graph LR
     device(["Target UART"])
     subgraph host["Windows host"]
         port["USB–UART<br/>COM3"]
-        bridge["wio bridge<br/>TCP port 5000"]
+        bridge["wio bridge<br/>TLS port 5000"]
         port <--> bridge
     end
     subgraph clients["Up to 8 TCP clients"]
@@ -101,6 +111,16 @@ graph LR
     linkStyle default stroke:#66849b,stroke-width:2px
 ```
 
+### Session status
+
+On interactive Windows consoles, the bottom row shows the number of authenticated TCP clients. The host is excluded from the count. When a different session writes to the UART, the row highlights the writer for two seconds.
+
+```text
+ TCP 3/8  |  Client #2 sending  |  TLS 1.3  |  Client #1  |  Ctrl-T ?
+```
+
+Client numbers identify connections and may be reused after disconnect. The host and other clients see an activity signal, never a copy of the input in the notification. The target can still echo input to every client. These alerts do not lock the console. With redirected output, status goes to stderr and stdout carries only device data.
+
 **Local sharing.** Start the bridge in one PowerShell session and connect from another.
 
 ```powershell
@@ -111,7 +131,7 @@ wio COM3 -S inet:127.0.0.1:5000
 wio tcp://127.0.0.1:5000
 ```
 
-**Lab network.** Bind to a specific host interface and restrict access with the firewall. Raw TCP has **no authentication or encryption**. The short form `inet:5000` listens on all IPv4 interfaces.
+**Lab network.** Bind to a specific host interface and restrict access with the firewall. Only share the key with trusted operators. The short form `inet:5000` listens on all IPv4 interfaces.
 
 ```powershell
 # Windows host with the USB–UART adapter
@@ -121,7 +141,7 @@ wio COM3 -b 1500000 -S inet:192.168.1.100:5000
 wio tcp://192.168.1.100:5000
 ```
 
-Configure baud rate, framing and flow control on the host. The bridge forwards raw bytes without RFC 2217 negotiation. Closing the host session disconnects all clients.
+Configure baud rate, framing and flow control on the host. The bridge carries serial bytes in encrypted wio frames. Raw TCP clients and RFC 2217 are unsupported. Closing the host session disconnects all clients.
 
 ## Troubleshooting
 
