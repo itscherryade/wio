@@ -4,6 +4,50 @@
 #undef main
 #include <assert.h>
 
+static const int *keys;
+
+static int scripted_key(void)
+{
+    int key = *keys++;
+    assert(key);
+    return key;
+}
+
+static void picker(void)
+{
+    KEY_EVENT_RECORD zeros = {0};
+    zeros.wRepeatCount = 3;
+    zeros.uChar.AsciiChar = '0';
+    for (int i = 0; i < 3; i++) assert(consume_key(&zeros) == '0');
+    assert(!zeros.wRepeatCount);
+    struct option_t defaults = option;
+    char *plain[] = {"wio"};
+    char *serial[] = {"wio", "-b", "9600"};
+    char *invalid[] = {"wio", "COM0"};
+    assert(parse_args(1, plain) == PICK_ANY);
+    assert(parse_args(3, serial) == PICK_SERIAL && option.baudrate == 9600);
+    assert(parse_args(2, invalid) == 0);
+    const int ports[] = {3, 101};
+    const int direct[] = {DOWN, '\r', 0};
+    const int refresh[] = {'R', 0};
+    const int cancel[] = {'\r', 27, 27, 0};
+    const int bridge_keys[] = {UP, '\r', '\r', 0};
+    const int client_keys[] = {'\r', 'x', '\r', 'h', ':', '8', '1', '\b', '0', '\r', 0};
+    keys = direct;
+    assert(pick_from(ports, 2, false, scripted_key) == 101);
+    keys = refresh;
+    assert(pick_from(NULL, 0, false, scripted_key) == REFRESH);
+    keys = cancel;
+    assert(pick_from(NULL, 0, true, scripted_key) == CANCEL);
+    keys = bridge_keys;
+    assert(pick_from(ports, 2, false, scripted_key) == 101);
+    assert(!strcmp(option.socket, "inet:127.0.0.1:5000"));
+    option = defaults;
+    keys = client_keys;
+    assert(pick_from(NULL, 0, true, scripted_key) == TCP_CLIENT);
+    assert(!strcmp(hostname, "h") && !strcmp(service, "80"));
+}
+
 static void settings(void)
 {
     assert(endpoint("localhost:65535") && !strcmp(service, "65535"));
@@ -137,6 +181,7 @@ int main(void)
     bridge("inet6:[::1]:5000");
     WSACleanup();
     puts("IPv4 and IPv6 multi-client bridge passed");
+    picker();
     settings();
     transfer();
     puts("Settings and duplex binary transfer passed");

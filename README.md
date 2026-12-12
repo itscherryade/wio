@@ -8,6 +8,20 @@ Windows x64 · [0.1.0 Preview 2](https://github.com/itscherryade/wio/releases/ta
 
 The unsigned installer adds `wio` to your user PATH. Restart the terminal after installation. For standalone use, run `.\wio.exe` from the download directory.
 
+## Select a connection
+
+Run `wio` without a target to open the interactive picker. Use **↑/↓** to navigate, **Enter** to select, **R** to rescan after hot-plugging an adapter and **Esc** to cancel.
+
+| Selection | Result |
+| --- | --- |
+| `COM3  Serial` | Open the selected UART. Run `wio -b 1500000` to preset a different baud rate. |
+| `Connect to TCP host` | Enter `labhost:5000` or `[::1]:5000`. No local COM port is required. |
+| `Share COM3 over TCP (localhost)` | Enter a port or accept `5000` to listen on `127.0.0.1`. |
+
+Serial options limit the picker to COM connections. Explicit targets bypass it. For scripts and redirected stdin, supply a COM name or TCP URI.
+
+The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml?query=branch%3Amain) after Preview 2. For Preview 2, use the commands below.
+
 ## Bring up a board
 
 Open the debug UART before resetting the target to catch early boot output. For a three-wire console, use TX, RX and ground with a USB–UART adapter matched to the board’s I/O voltage. Check the board schematic before connecting DTR or RTS. **wio asserts both by default**, which can reset a target or change its boot mode.

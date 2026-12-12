@@ -1,13 +1,21 @@
 $ErrorActionPreference = 'Stop'
 $native = [Diagnostics.ProcessStartInfo]::new("$PSScriptRoot\build\test.exe")
 $native.UseShellExecute = $false
+$native.RedirectStandardError = $true
 $test = [Diagnostics.Process]::Start($native)
+$diagnostics = $test.StandardError.ReadToEndAsync()
 if (!$test.WaitForExit(10000)) {
     $test.Kill()
     throw 'Native tests timed out'
 }
-if ($test.ExitCode) { throw 'Native tests failed' }
+if ($test.ExitCode) { throw "Native tests failed. $($diagnostics.Result)" }
 $exe = "$PSScriptRoot\wio.exe"
+$noTarget = [Diagnostics.ProcessStartInfo]::new($exe)
+$noTarget.UseShellExecute = $false
+$noTarget.RedirectStandardInput = $noTarget.RedirectStandardError = $true
+$child = [Diagnostics.Process]::Start($noTarget)
+if (!$child.WaitForExit(3000)) { $child.Kill(); throw 'Picker blocked redirected input' }
+if ($child.ExitCode -ne 2) { throw 'Expected an explicit target for redirected input' }
 if ((& $exe --version) -notmatch '^wio ') { throw 'Missing version' }
 & $exe --list
 if ($LASTEXITCODE) { throw 'Enumeration failed' }
