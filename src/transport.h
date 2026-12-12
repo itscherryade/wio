@@ -35,37 +35,42 @@ static mbedtls_ssl_config server_config, client_config;
 // Only the host may create the default key. Never replace a shared key implicitly.
 static bool load_key(bool host, unsigned char *key)
 {
-    static wchar_t path[32768], full[32768];
-    DWORD n = GetEnvironmentVariableW(L"WIO_KEY_FILE", path, _countof(path));
-    if (n >= _countof(path)) return false;
+    static wchar_t supplied[32768], full[32768];
+    wchar_t local[MAX_PATH + 32];
+    DWORD n = GetEnvironmentVariableW(L"WIO_KEY_FILE", supplied, _countof(supplied));
+    if (n >= _countof(supplied)) return false;
     if (!n) {
-        if (SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, path) != S_OK)
+        if (SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, local) != S_OK)
             return false;
-        if (wcscat_s(path, _countof(path), L"\\wio")) return false;
-        if (host && !CreateDirectoryW(path, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
+        if (wcscat_s(local, _countof(local), L"\\wio")) return false;
+        if (host && !CreateDirectoryW(local, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
             return false;
-        DWORD attr = GetFileAttributesW(path);
+        DWORD attr = GetFileAttributesW(local);
         if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY) ||
             (attr & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
-        if (wcscat_s(path, _countof(path), L"\\bridge.key")) return false;
-        if (host) {
-            HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_NEW,
-                                      FILE_ATTRIBUTE_NORMAL, NULL);
-            if (file != INVALID_HANDLE_VALUE) {
-                DWORD wrote;
-                bool ok = BCryptGenRandom(NULL, key, KEY_BYTES, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0 &&
-                          WriteFile(file, key, KEY_BYTES, &wrote, NULL) && wrote == KEY_BYTES;
-                CloseHandle(file);
-                if (ok) fprintf(stderr, "Created shared key in %%LOCALAPPDATA%%\\wio\\bridge.key\n");
-                return ok;
-            }
-            if (GetLastError() != ERROR_FILE_EXISTS) return false;
-        }
+        if (wcscat_s(local, _countof(local), L"\\bridge.key")) return false;
     }
+
+    // Only the fixed profile location can be created. An override is read-only.
+    const wchar_t *path = n ? supplied : local;
     if (path[1] != L':' || (path[2] != L'\\' && path[2] != L'/') || wcschr(path + 2, L':'))
         return false;
-    n = GetFullPathNameW(path, _countof(full), full, NULL);
-    if (!n || n >= _countof(full)) return false;
+    DWORD length = GetFullPathNameW(path, _countof(full), full, NULL);
+    if (!length || length >= _countof(full)) return false;
+    if (!n && wcscmp(local, full)) return false;
+    if (!n && host) {
+        HANDLE created = CreateFileW(full, GENERIC_WRITE, 0, NULL, CREATE_NEW,
+                                     FILE_ATTRIBUTE_NORMAL, NULL);
+        if (created != INVALID_HANDLE_VALUE) {
+            DWORD wrote;
+            bool ok = BCryptGenRandom(NULL, key, KEY_BYTES, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0 &&
+                      WriteFile(created, key, KEY_BYTES, &wrote, NULL) && wrote == KEY_BYTES;
+            CloseHandle(created);
+            if (ok) fprintf(stderr, "Created shared key in %%LOCALAPPDATA%%\\wio\\bridge.key\n");
+            return ok;
+        }
+        if (GetLastError() != ERROR_FILE_EXISTS) return false;
+    }
     HANDLE file = CreateFileW(full, GENERIC_READ, FILE_SHARE_READ, NULL,
                               OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
     if (file == INVALID_HANDLE_VALUE) return false;

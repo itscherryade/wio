@@ -123,7 +123,7 @@ The first bridge launch creates a random 32-byte key at `%LOCALAPPDATA%\wio\brid
 $env:WIO_KEY_FILE = "$HOME\.wio\lab.key"
 ```
 
-The override applies to hosts and clients and must name an existing regular binary key file using an absolute path. On Windows, use a drive-letter path. Anyone with the key can operate the console or impersonate the host. To revoke it, stop the bridge, replace the shared key and provision each trusted client again.
+The override applies to hosts and clients and must name an existing regular binary key file using an absolute path. On Windows, use a drive-letter path. The host only creates a key at the default location. Anyone with the key can operate the console or impersonate the host. To revoke it, stop the bridge, replace the shared key and provision each trusted client again.
 
 One wio process holds the exclusive COM handle. Every client sees the same serial output and can write to the same console. Coordinate input, especially during autoboot. A second client joins the existing session, including any authenticated shell.
 

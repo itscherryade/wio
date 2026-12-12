@@ -239,6 +239,18 @@ int main(void)
     WSADATA wsa;
     assert(!WSAStartup(MAKEWORD(2,2), &wsa));
     unsigned char test_key[KEY_BYTES] = {42};
+    unsigned char loaded[KEY_BYTES];
+    wchar_t temp[MAX_PATH], file[MAX_PATH];
+    assert(GetTempPathW(MAX_PATH, temp));
+    assert(GetTempFileNameW(temp, L"wio", 0, file));
+    assert(SetEnvironmentVariableW(L"WIO_KEY_FILE", file));
+    assert(!load_key(true, loaded));
+    FILE *stream = _wfopen(file, L"wb");
+    assert(stream && fwrite(test_key, 1, KEY_BYTES, stream) == KEY_BYTES);
+    assert(!fclose(stream));
+    assert(load_key(false, loaded) && !memcmp(loaded, test_key, KEY_BYTES));
+    assert(DeleteFileW(file));
+    assert(!load_key(true, loaded) && GetFileAttributesW(file) == INVALID_FILE_ATTRIBUTES);
     assert(init_tls(test_key));
     assert(!bridge_address("inet:65536") && !bridge_address("inet6:0"));
     assert(bridge_address("inet:5000") && !strcmp(bind_address, "0.0.0.0"));
