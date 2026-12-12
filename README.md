@@ -13,7 +13,7 @@ A serial terminal for **Windows x64**. Read boot logs, talk to a device over USB
 
 ## Connect to a device
 
-Plug in your device and list the available ports.
+Run this command before and after plugging in your USB serial adapter. The port that appears in the second list is usually the one you want.
 
 ```powershell
 wio --list
@@ -25,7 +25,9 @@ If your device appears as `COM3`, open it with the command below. Substitute you
 wio COM3
 ```
 
-Look for `Connected to COM3 at 115200 baud`. A quiet device may show nothing else.
+Look for `Connected to COM3 at 115200 baud`. Some devices only send text during startup or in response to a command.
+
+Check the serial settings in your device manual. If it specifies **9600 baud, 8N1**, only the speed needs to change. Quit the current session and reconnect with `wio COM3 -b 9600`.
 
 **To quit, press Ctrl-T, release it, then press q.** For session help, press **Ctrl-T** then **?**.
 
@@ -41,6 +43,18 @@ The defaults are **115200 baud, 8N1** (8 data bits, no parity, 1 stop bit), no f
 | Show what you type | `wio COM3 -e` |
 | Try once without reconnecting | `wio COM3 -n` |
 | List all options | `wio --help` |
+
+### While connected
+
+Press **Ctrl-T**, release it, then press the key below.
+
+| Key | Action |
+| --- | --- |
+| `?` | Show session shortcuts |
+| `e` | Toggle local echo without reconnecting |
+| `m` | Show modem signal states on a direct COM connection |
+| **Ctrl-T** | Send a literal Ctrl-T to the device |
+| `q` | Quit and return to PowerShell |
 
 ## Share one serial port
 
