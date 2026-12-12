@@ -52,6 +52,11 @@ with tempfile.TemporaryDirectory() as home:
         a.stdin.write(data)
         expect(master, data)
         expect(b.stderr.fileno(), b"Client #1 sending")
+        assert start(key).wait(timeout=5) == 2
+        os.environ["WIO_KEY_FILE"] = home + "/link"
+        os.symlink(key, home + "/link")
+        assert start(target).wait(timeout=5) == 2
+        os.environ["WIO_KEY_FILE"] = key
         os.chmod(key, 0o644)
         assert start(target).wait(timeout=5) != 0
         os.chmod(key, 0o600)

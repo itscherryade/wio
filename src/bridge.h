@@ -71,11 +71,11 @@ static bool bridge_address(const char *spec)
     else return false;
     spec += family == AF_INET ? 5 : 6;
     if (set_service(spec)) {
-        strcpy(bind_address, family == AF_INET ? "0.0.0.0" : "::");
+        snprintf(bind_address, sizeof bind_address, "%s", family == AF_INET ? "0.0.0.0" : "::");
         return true;
     }
     if (!endpoint(spec) || strlen(hostname) >= sizeof bind_address) return false;
-    strcpy(bind_address, hostname);
+    memcpy(bind_address, hostname, strlen(hostname) + 1);
     struct in6_addr address;
     return inet_pton(family, bind_address, &address) == 1;
 }

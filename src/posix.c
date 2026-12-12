@@ -67,31 +67,45 @@ static bool load_key(bool host, unsigned char *key)
 {
     char path[PATH_MAX];
     const char *file = getenv("WIO_KEY_FILE");
-    if (!file) {
+    int fd;
+    if (file) {
+        struct stat info;
+        if (*file != '/' || lstat(file, &info) || !S_ISREG(info.st_mode) ||
+            info.st_uid != geteuid() || !realpath(file, path)) return false;
+        fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    } else {
         const char *home = getenv("HOME");
-        if (!home || *home != '/' || strlen(home) + 20 >= sizeof path) return false;
-        snprintf(path, sizeof path, "%s/.wio", home);
-        struct stat dir;
-        if (host && mkdir(path, 0700) && errno != EEXIST) return false;
-        if (lstat(path, &dir) || !S_ISDIR(dir.st_mode) || dir.st_uid != geteuid() ||
-            (dir.st_mode & 077)) return false;
-        strcat(path, "/bridge.key");
-        file = path;
+        struct stat info;
+        if (!home || *home != '/' || !realpath(home, path) ||
+            stat(path, &info) || info.st_uid != geteuid() || (info.st_mode & 022))
+            return false;
+        int parent = open(path, O_DIRECTORY | O_RDONLY | O_NOFOLLOW);
+        if (parent < 0) return false;
+        if (host) mkdirat(parent, ".wio", 0700);
+        int dir = openat(parent, ".wio", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+        close(parent);
+        if (dir < 0) return false;
+        if (fstat(dir, &info) || info.st_uid != geteuid() || (info.st_mode & 077)) {
+            close(dir);
+            return false;
+        }
         if (host) {
-            int fd = open(file, O_WRONLY | O_CREAT | O_EXCL, 0600);
+            fd = openat(dir, "bridge.key", O_WRONLY | O_CREAT | O_EXCL, 0600);
             if (fd >= 0) {
                 int rng = open("/dev/urandom", O_RDONLY);
                 bool ok = rng >= 0 && read(rng, key, KEY_BYTES) == KEY_BYTES &&
                           write(fd, key, KEY_BYTES) == KEY_BYTES;
                 if (rng >= 0) close(rng);
                 if (close(fd)) ok = false;
-                if (!ok) unlink(file);
+                if (!ok) unlinkat(dir, "bridge.key", 0);
+                close(dir);
                 return ok;
             }
-            if (errno != EEXIST) return false;
+            if (errno != EEXIST) { close(dir); return false; }
         }
+        fd = openat(dir, "bridge.key", O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+        close(dir);
     }
-    int fd = open(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return false;
     struct stat st;
     bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == geteuid() &&
@@ -222,7 +236,14 @@ static int connect_once(const char *target, bool tcp)
             return 2;
         }
     } else {
-        fd = open(target, O_RDWR | O_NOCTTY | O_NONBLOCK);
+        char device[PATH_MAX];
+        struct stat info;
+        if (!realpath(target, device)) { perror(target); return 1; }
+        if (strncmp(device, "/dev/", 5) || stat(device, &info) || !S_ISCHR(info.st_mode)) {
+            fputs("Expected a serial device under /dev\\n", stderr);
+            return 2;
+        }
+        fd = open(device, O_RDWR | O_NOCTTY | O_NONBLOCK | O_NOFOLLOW);
         if (fd < 0) { perror(target); return 1; }
         if (ioctl(fd, TIOCEXCL)) { perror(target); close(fd); return 2; }
         if (!configure(fd, &saved)) {
