@@ -94,22 +94,6 @@ Only local clients can reach this listener. Each sees the same device output. Th
 
 **Choose one person to type.** Every client can write. Commands can interleave and the device may echo a command to every viewer. A login, prompt or reset affects the shared device. All viewers share the same device login.
 
-### Connect with upstream tio on Linux
-
-In an interactive Linux terminal with `socat` and `tio` installed, create a private pseudo-terminal on each client. Replace the host address with the address of a reachable bridge. Use a separate temporary directory for each session.
-
-```sh
-session=$(mktemp -d)
-socat "PTY,link=$session/serial,raw,echo=0,wait-slave" TCP:192.168.1.100:5000 &
-bridge=$!
-while [ ! -e "$session/serial" ] && kill -0 "$bridge" 2>/dev/null; do sleep 0.1; done
-tio -n "$session/serial"
-wait "$bridge"
-rmdir "$session"
-```
-
-The pseudo-terminal adapts raw bytes for tio. Configure the physical baud rate and control lines at the Windows host. Use a trusted connection because this transport has no authentication or encryption.
-
 ### Share across a trusted network
 
 To connect across a trusted network, run the first command on the computer with the serial adapter. Replace the example address in the second command with that computer's address.
