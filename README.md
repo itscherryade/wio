@@ -8,6 +8,24 @@ Windows x64 · [0.1.0 Preview 2](https://github.com/itscherryade/wio/releases/ta
 
 The unsigned installer adds `wio` to your user PATH. Restart the terminal after installation. For standalone use, run `.\wio.exe` from the download directory.
 
+## Install from the shell
+
+These commands select the latest **stable** release. Only Preview 2 for Windows is published so far. Until the first stable release, use the Windows links above or build from source.
+
+**PowerShell on Windows x64**
+
+```powershell
+irm https://raw.githubusercontent.com/itscherryade/wio/main/install.ps1 | iex
+```
+
+**Bash on Linux or macOS**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | bash
+```
+
+Review [install.ps1](install.ps1) or [install.sh](install.sh) before executing remote code. Each script verifies the release SHA-256 checksum before installing under `%LOCALAPPDATA%\wio\bin` or `~/.local/bin`. The checksum and binary share a release and are unsigned. Set `WIO_VERSION` to a published tag to pin a version. Rerun to upgrade. Restart your shell and check `wio --version` and `wio --list`.
+
 ## Linux and macOS
 
 GitHub Actions tests Linux and macOS on x86-64 and ARM64 using a pseudo-terminal and two encrypted clients.
