@@ -13,7 +13,7 @@ Security fixes target the latest main branch. Development builds and older snaps
 ## Use wio safely
 
 - Connect only to devices and endpoints you trust. Serial and TCP output can include terminal control sequences.
-- A TCP listener gives connected clients read and write access. Use a loopback address such as inet:127.0.0.1:5000 for local work. Avoid exposing unauthenticated raw TCP to untrusted networks.
+- A TCP listener gives connected clients read and write access. Use a loopback address such as inet:127.0.0.1:5000 for local work. Preview 2 uses raw TCP. Current source builds require TLS 1.3 with an ephemeral key exchange and a shared 256-bit key. Keep the key private and outside the repository. Every key holder can impersonate another endpoint. Rotate it if access changes.
 - Run as a standard user. Opening a port can assert DTR and RTS and reset a device.
 - Review configuration, scripts and dependency changes before merging. Keep CI tokens read-only except for explicitly scoped analysis uploads. Keep secrets out of builds that run contributor code.
 
