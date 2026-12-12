@@ -76,11 +76,13 @@ static bool load_key(bool host, unsigned char *key)
     } else {
         const char *home = getenv("HOME");
         struct stat info;
-        if (!home || *home != '/' || !realpath(home, path) ||
-            stat(path, &info) || info.st_uid != geteuid() || (info.st_mode & 022))
-            return false;
+        if (!home || *home != '/' || !realpath(home, path)) return false;
         int parent = open(path, O_DIRECTORY | O_RDONLY | O_NOFOLLOW);
         if (parent < 0) return false;
+        if (fstat(parent, &info) || info.st_uid != geteuid() || (info.st_mode & 022)) {
+            close(parent);
+            return false;
+        }
         if (host) mkdirat(parent, ".wio", 0700);
         int dir = openat(parent, ".wio", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
         close(parent);
@@ -239,12 +241,17 @@ static int connect_once(const char *target, bool tcp)
         char device[PATH_MAX];
         struct stat info;
         if (!realpath(target, device)) { perror(target); return 1; }
-        if (strncmp(device, "/dev/", 5) || stat(device, &info) || !S_ISCHR(info.st_mode)) {
+        if (strncmp(device, "/dev/", 5)) {
             fputs("Expected a serial device under /dev\\n", stderr);
             return 2;
         }
         fd = open(device, O_RDWR | O_NOCTTY | O_NONBLOCK | O_NOFOLLOW);
         if (fd < 0) { perror(target); return 1; }
+        if (fstat(fd, &info) || !S_ISCHR(info.st_mode) || !isatty(fd)) {
+            fputs("Expected a TTY device\n", stderr);
+            close(fd);
+            return 2;
+        }
         if (ioctl(fd, TIOCEXCL)) { perror(target); close(fd); return 2; }
         if (!configure(fd, &saved)) {
             perror("Serial settings");
