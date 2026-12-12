@@ -1,3 +1,4 @@
+/* Modified for wio, 2026-12-12. */
 /*
  * tio - a serial device I/O tool
  *
@@ -2537,7 +2538,16 @@ int tty_connect(void)
     struct timeval tval_before = {}, tval_now, tval_result;
 
     /* Open tty device */
-    device_fd = open(device_name, O_RDWR | O_NOCTTY | O_NONBLOCK);
+    char resolved[PATH_MAX];
+    struct stat device;
+    if (!realpath(device_name, resolved))
+        goto error_open;
+    if (strncmp(resolved, "/dev/", 5) || stat(resolved, &device) || !S_ISCHR(device.st_mode))
+    {
+        tio_error_printf_silent("Expected a character device under /dev");
+        goto error_open;
+    }
+    device_fd = open(resolved, O_RDWR | O_NOCTTY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
     if (device_fd < 0)
     {
         tio_error_printf_silent("Could not open tty device (%s)", strerror(errno));
