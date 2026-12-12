@@ -18,7 +18,9 @@ hash=$(shasum -a 256 "$BINARY" | cut -d' ' -f1)
 bash install.sh
 bash install.sh
 cmp "$BINARY" "$HOME/.local/bin/wio"
-test "$(grep -c 'export PATH=' "$HOME/.bashrc")" = 1
+profile=$HOME/.bashrc
+if [[ $(uname -s) == Darwin ]]; then profile=$HOME/.bash_profile; fi
+test "$(grep -c 'export PATH=' "$profile")" = 1
 hash=bad
 if bash install.sh; then exit 1; fi
 cmp "$BINARY" "$HOME/.local/bin/wio"

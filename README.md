@@ -24,7 +24,7 @@ irm https://raw.githubusercontent.com/itscherryade/wio/main/install.ps1 | iex
 curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | bash
 ```
 
-Review [install.ps1](install.ps1) or [install.sh](install.sh) before executing remote code. Each script verifies the release SHA-256 checksum before installing under `%LOCALAPPDATA%\wio\bin` or `~/.local/bin`. The checksum and binary share a release and are unsigned. Set `WIO_VERSION` to a published tag to pin a version. Rerun to upgrade. Restart your shell and check `wio --version` and `wio --list`.
+Review [install.ps1](install.ps1) or [install.sh](install.sh) before executing remote code. Each script verifies the release SHA-256 checksum before installing under `%LOCALAPPDATA%\wio\bin` or `~/.local/bin`. The checksum and binary share a release and are unsigned. Set `WIO_VERSION` to a published tag to pin a version. Rerun to upgrade. For Bash, PATH is added to `.bash_profile` on macOS or `.bashrc` on Linux when needed. Zsh uses `.zshrc`. Restart your shell and check `wio --version` and `wio --list`.
 
 ## Linux and macOS
 
