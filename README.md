@@ -2,47 +2,84 @@
 
 A serial terminal for **Windows x64**. Read boot logs, talk to a device over USB or RS-232, or share a serial console over TCP from PowerShell.
 
+**[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio.exe)
+
+Windows x64 · [0.1.0 Preview 2](https://github.com/itscherryade/wio/releases/tag/v0.1.0-preview.2) · [SHA-256 checksums](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/SHA256SUMS.txt)
+
 ## Install
 
-1. Download **wio-setup-x64.exe** and **SHA256SUMS.txt** from [GitHub Releases](https://github.com/itscherryade/wio/releases). If no release is listed, sign in to GitHub and extract the **wio-windows-x64** artifact from a successful [main build](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml?query=branch%3Amain).
-2. The installer is unsigned. Compare the output of `Get-FileHash .\wio-setup-x64.exe` with the installer’s SHA-256 entry.
-3. Run the installer. It adds `wio` to your user PATH without requiring administrator access.
-4. Restart your terminal and run `wio --version`.
+1. Click **Download the Windows installer** above. Open your Downloads folder and double-click `wio-setup-x64.exe`. This preview is unsigned, so Windows may show a warning.
+2. Follow the prompts. Setup adds `wio` to your user PATH without requiring administrator access.
+3. Close your terminal windows. Open **PowerShell** from the Start menu, type `wio --version` and press **Enter**. You should see a line starting with `wio`.
 
-**Prefer a portable copy?** Extract the Windows ZIP and use `.\wio.exe` from that folder.
+**Using the portable version?** Open PowerShell in the folder containing `wio.exe` and use `.\wio.exe` instead of `wio` in the examples below.
 
-## Connect to a device
+## Your first connection
 
-Run this command before and after plugging in your USB serial adapter. The port that appears in the second list is usually the one you want.
+### 1. Find your device
+
+Windows gives each serial port a name like `COM3`. Run this command in PowerShell before plugging in your USB serial adapter, then run it again after you plug it in.
 
 ```powershell
 wio --list
 ```
 
-If your device appears as `COM3`, open it with the command below. Substitute your own port name throughout this guide. Opening a port can reset some boards.
+For example, if you saw only `COM1` before and now see the list below, your adapter is `COM3`.
+
+```text
+COM1
+COM3
+```
+
+Use your own port name in place of `COM3` from here on.
+
+### 2. Open the port
+
+Check your device manual for the **baud rate** (connection speed). If it says **115200, 8N1**, use the defaults. Opening the port can reset some boards.
 
 ```powershell
 wio COM3
 ```
 
-Look for `Connected to COM3 at 115200 baud`. Some devices only send text during startup or in response to a command.
+You should see this message from wio.
 
-Check the serial settings in your device manual. If it specifies **9600 baud, 8N1**, only the speed needs to change. Quit the current session and reconnect with `wio COM3 -b 9600`.
+```text
+Connected to COM3 at 115200 baud
+```
 
-**To quit, press Ctrl-T, release it, then press q.** For session help, press **Ctrl-T** then **?**.
+This means Windows opened the port. The device may still be silent, especially if it only sends messages during startup.
 
-## Common commands
+### 3. Read or send a message
 
-The defaults are **115200 baud, 8N1** (8 data bits, no parity, 1 stop bit), no flow control, local echo off and automatic reconnection.
+While wio is connected, **what you type goes to the device**. If you’re watching boot messages, just leave the window open. If the device has a command prompt, follow its manual.
 
-| Goal | Command |
+For example, a board that supports a `help` command might show this after you type `help` and press **Enter**.
+
+```text
+board> help
+Available commands: help, status, version
+board>
+```
+
+The prompt and reply come from the board. Other devices have different commands. To see **wio’s own help** at any time, press **Ctrl-T**, release it, then press **?**.
+
+### 4. Return to PowerShell
+
+Press **Ctrl-T**, release it, then press lowercase **q**. Once the PowerShell prompt returns, you can run another `wio` command.
+
+## Match your device settings
+
+In **8N1**, the first number means 8 data bits, **N** means no parity, and the last number means 1 stop bit. wio defaults to 115200 baud, 8N1, no flow control and automatic reconnection. Only specify what changes.
+
+| If the manual says… | Run in PowerShell |
 | --- | --- |
-| Connect at 9600 baud | `wio COM3 -b 9600` |
-| Use 7 data bits and even parity | `wio COM3 -d 7 -p even` |
-| Enable hardware flow control | `wio COM3 -f hard` |
-| Show what you type | `wio COM3 -e` |
-| Try once without reconnecting | `wio COM3 -n` |
-| List all options | `wio --help` |
+| 115200, 8N1 | `wio COM3` |
+| 9600, 8N1 | `wio COM3 -b 9600` |
+| 9600, 7E1 (even parity) | `wio COM3 -b 9600 -d 7 -p even` |
+| 19200, 8N2 (two stop bits) | `wio COM3 -b 19200 -s 2` |
+| 115200, 8N1, RTS/CTS | `wio COM3 -f hard` |
+
+For a single connection attempt, use `wio COM3 -n`. To see all available options, run `wio --help`.
 
 ### While connected
 
