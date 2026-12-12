@@ -240,8 +240,9 @@ static int parse_args(int argc, char **argv)
     };
     int port = 0;
     bool options = true, serial_settings = false;
-    for (int i = 1; i < argc; i++) {
-        char *arg = argv[i];
+    int i = 1;
+    while (i < argc) {
+        char *arg = argv[i++];
         if (options && !strcmp(arg, "--")) { options = false; continue; }
         if (!options || *arg != '-') {
             if (port) return 0;
@@ -269,7 +270,7 @@ static int parse_args(int argc, char **argv)
             }
             if (strchr("bdspfS", k)) {
                 serial_settings = true;
-                if (!value) value = *next ? next : (++i < argc ? argv[i] : NULL);
+                if (!value) value = *next ? next : (i < argc ? argv[i++] : NULL);
                 if (!value || !*value) return 0;
                 next += strlen(next);
             } else if (value) return 0;

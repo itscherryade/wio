@@ -1,3 +1,4 @@
+/* Modified for wio, 2026-12-12. */
 /*
  * tio - a serial device I/O tool
  *
@@ -658,6 +659,258 @@ static void mappings_print(void)
     }
 }
 
+static void xmodem_command(char input_char)
+{
+    switch (input_char)
+    {
+        case KEY_0:
+            tio_printf("Send file with XMODEM-1K");
+            tio_printf_raw("Enter file name: ");
+            if (tio_readln())
+            {
+                int ret;
+
+                tio_printf("Sending file '%s'  ", line);
+                tio_printf("Press any key to abort transfer");
+                ret = xymodem_send(device_fd, line, XMODEM_1K);
+                tio_printf("%s", ret < 0 ? "Aborted" : "Done");
+            }
+            break;
+
+        case KEY_1:
+            tio_printf("Send file with XMODEM-CRC");
+            tio_printf_raw("Enter file name: ");
+            if (tio_readln())
+            {
+                int ret;
+
+                tio_printf("Sending file '%s'  ", line);
+                tio_printf("Press any key to abort transfer");
+                ret = xymodem_send(device_fd, line, XMODEM_CRC);
+                tio_printf("%s", ret < 0 ? "Aborted" : "Done");
+            }
+            break;
+
+        case KEY_2:
+            tio_printf("Receive file with XMODEM-CRC");
+            tio_printf_raw("Enter file name: ");
+            if (tio_readln())
+            {
+                int ret;
+
+                tio_printf("Ready to receiving file '%s'  ", line);
+                tio_printf("Press any key to abort transfer");
+                ret = xymodem_send(device_fd, line, XMODEM_CRC);
+                tio_printf("%s", ret < 0 ? "Aborted" : "Done");
+            }
+            break;
+
+        default:
+            tio_error_print("Invalid protocol option");
+            break;
+    }
+}
+
+static void toggle_mapping(char key)
+{
+    const struct { char key; bool *flag; const char *name; bool reconfigure; } mappings[] = {
+        {KEY_0, &option.map_i_cr_nl, "ICRNL", true},
+        {KEY_1, &option.map_ign_cr, "IGNCR", true},
+        {KEY_2, &option.map_i_ff_escc, "IFFESCC", false},
+        {KEY_3, &option.map_i_nl_cr, "INLCR", true},
+        {KEY_4, &option.map_i_nl_crnl, "INLCRNL", false},
+        {KEY_5, &option.map_i_cr_crnl, "ICRCRNL", false},
+        {KEY_6, &option.map_i_msb2lsb, "IMSB2LSB", false},
+        {KEY_7, &option.map_o_cr_nl, "OCRNL", false},
+        {KEY_8, &option.map_o_del_bs, "ODELBS", false},
+        {KEY_9, &option.map_o_nl_crnl, "ONLCRNL", false},
+        {KEY_A, &option.map_o_ltu, "OLTU", false},
+        {KEY_B, &option.map_o_nulbrk, "ONULBRK", false},
+        {KEY_C, &option.map_o_ign_cr, "OIGNCR", false},
+    };
+    for (size_t i = 0; i < sizeof mappings / sizeof mappings[0]; ++i)
+    {
+        if (mappings[i].key != key) continue;
+        bool *flag = mappings[i].flag;
+        *flag = !*flag;
+        if (mappings[i].reconfigure) tty_reconfigure();
+        tio_printf("%s is %s", mappings[i].name, *flag ? "set" : "unset");
+        return;
+    }
+    tio_error_print("Invalid input");
+}
+
+static void print_commands(void)
+{
+    tio_printf("Key commands:");
+    tio_printf(" ctrl-%c ?       List available key commands", option.prefix_key);
+    tio_printf(" ctrl-%c b       Send break", option.prefix_key);
+    tio_printf(" ctrl-%c c       Show configuration", option.prefix_key);
+    tio_printf(" ctrl-%c e       Toggle local echo mode", option.prefix_key);
+    tio_printf(" ctrl-%c f       Toggle log to file", option.prefix_key);
+    tio_printf(" ctrl-%c F       Flush data I/O buffers", option.prefix_key);
+    tio_printf(" ctrl-%c g       Toggle serial port line", option.prefix_key);
+    tio_printf(" ctrl-%c i       Toggle input mode", option.prefix_key);
+    tio_printf(" ctrl-%c l       Clear screen", option.prefix_key);
+    tio_printf(" ctrl-%c L       Show line states", option.prefix_key);
+    tio_printf(" ctrl-%c m       Change mapping of characters on input or output", option.prefix_key);
+    tio_printf(" ctrl-%c o       Toggle output mode", option.prefix_key);
+    tio_printf(" ctrl-%c p       Pulse serial port line", option.prefix_key);
+    tio_printf(" ctrl-%c q       Quit", option.prefix_key);
+    tio_printf(" ctrl-%c r       Run script", option.prefix_key);
+    tio_printf(" ctrl-%c R       Execute shell command with I/O redirected to device", option.prefix_key);
+    tio_printf(" ctrl-%c s       Show statistics", option.prefix_key);
+    tio_printf(" ctrl-%c t       Toggle line timestamp mode", option.prefix_key);
+    tio_printf(" ctrl-%c v       Show version", option.prefix_key);
+    tio_printf(" ctrl-%c x       Send/Receive file via Xmodem", option.prefix_key);
+    tio_printf(" ctrl-%c y       Send file via Ymodem", option.prefix_key);
+    tio_printf(" ctrl-%c ctrl-%c  Send ctrl-%c character", option.prefix_key, option.prefix_key, option.prefix_key);
+}
+
+static void cycle_input_mode(void)
+{
+    option.input_mode += 1;
+    switch (option.input_mode)
+    {
+        case INPUT_MODE_NORMAL:
+            break;
+
+        case INPUT_MODE_HEX:
+            option.input_mode = INPUT_MODE_HEX;
+            tio_printf("Switched input mode to hex");
+            break;
+
+        case INPUT_MODE_LINE:
+            option.input_mode = INPUT_MODE_LINE;
+            tio_printf("Switched input mode to line");
+            break;
+
+        case INPUT_MODE_END:
+            option.input_mode = INPUT_MODE_NORMAL;
+            tio_printf("Switched input mode to normal");
+            break;
+    }
+}
+
+static void cycle_output_mode(void)
+{
+    option.output_mode += 1;
+    switch (option.output_mode)
+    {
+        case OUTPUT_MODE_NORMAL:
+            break;
+
+        case OUTPUT_MODE_HEX:
+            tty_output_mode_set(OUTPUT_MODE_HEX);
+            tio_printf("Switched output mode to hex");
+            break;
+
+        case OUTPUT_MODE_END:
+            option.output_mode = OUTPUT_MODE_NORMAL;
+            tty_output_mode_set(OUTPUT_MODE_NORMAL);
+            tio_printf("Switched output mode to normal");
+            break;
+    }
+}
+
+static void cycle_timestamp(void)
+{
+    option.timestamp += 1;
+    switch (option.timestamp)
+    {
+        case TIMESTAMP_NONE:
+            break;
+        case TIMESTAMP_24HOUR:
+            tio_printf("Switched timestamp mode to 24hour");
+            break;
+        case TIMESTAMP_24HOUR_START:
+            tio_printf("Switched timestamp mode to 24hour-start");
+            break;
+        case TIMESTAMP_24HOUR_DELTA:
+            tio_printf("Switched timestamp mode to 24hour-delta");
+            break;
+        case TIMESTAMP_ISO8601:
+            tio_printf("Switched timestamp mode to iso8601");
+            break;
+        case TIMESTAMP_EPOCH:
+            tio_printf("Switched timestamp mode to epoch");
+            break;
+        case TIMESTAMP_EPOCH_USEC:
+            tio_printf("Switched timestamp mode to epoch with subdivision in microseconds");
+            break;
+        case TIMESTAMP_END:
+            option.timestamp = TIMESTAMP_NONE;
+            tio_printf("Switched timestamp mode off");
+            break;
+    }
+}
+
+static void toggle_file_log(void)
+{
+    if (option.log)
+    {
+        log_close();
+        option.log = false;
+    }
+    else
+    {
+        if (log_open(option.log_filename) == 0)
+        {
+            option.log = true;
+        }
+    }
+    tio_printf("Switched log to file %s", option.log ? "on" : "off");
+}
+
+static void prompt_script(void)
+{
+    /* Run script */
+    tio_printf("Run Lua script")
+    tio_printf_raw("Enter file name: ");
+    if (tio_readln())
+    {
+        clear_line();
+        script_run(device_fd, line);
+    }
+    else
+    {
+        clear_line();
+        script_run(device_fd, NULL);
+    }
+}
+
+static void print_mapping_choices(void)
+{
+    /* Change mapping of characters on input or output */
+    tio_printf("Please enter which mapping to set or unset:");
+    tio_printf(" (0) ICRNL: %s mapping CR to NL on input (unless IGNCR is set)",
+            option.map_i_cr_nl ? "Unset" : "Set");
+    tio_printf(" (1) IGNCR: %s ignoring CR on input",
+            option.map_ign_cr ? "Unset" : "Set");
+    tio_printf(" (2) IFFESCC: %s mapping FF to ESC-c on input",
+            option.map_i_ff_escc ? "Unset" : "Set");
+    tio_printf(" (3) INLCR: %s mapping NL to CR on input",
+            option.map_i_nl_cr ? "Unset" : "Set");
+    tio_printf(" (4) INLCRNL: %s mapping NL to CR-NL on input",
+            option.map_i_nl_crnl ? "Unset" : "Set");
+    tio_printf(" (5) ICRCRNL: %s mapping CR to CR-NL on input",
+            option.map_i_cr_crnl ? "Unset" : "Set");
+    tio_printf(" (6) IMSB2LSB: %s mapping MSB bit order to LSB on input",
+            option.map_i_msb2lsb ? "Unset" : "Set");
+    tio_printf(" (7) OCRNL: %s mapping CR to NL on output",
+            option.map_o_cr_nl ? "Unset" : "Set");
+    tio_printf(" (8) ODELBS: %s mapping DEL to BS on output",
+            option.map_o_del_bs ? "Unset" : "Set");
+    tio_printf(" (9) ONLCRNL: %s mapping NL to CR-NL on output",
+            option.map_o_nl_crnl ? "Unset" : "Set");
+    tio_printf(" (a) OLTU: %s mapping lowercase to uppercase on output",
+            option.map_o_ltu ? "Unset" : "Set");
+    tio_printf(" (b) ONULBRK: %s mapping NUL to send break signal on output",
+            option.map_o_nulbrk ? "Unset" : "Set");
+    tio_printf(" (c) OIGNCR: %s ignoring CR on output",
+            option.map_o_ign_cr ? "Unset" : "Set");
+}
+
 void handle_command_sequence(char input_char, char *output_char, bool *forward)
 {
     char unused_char;
@@ -717,118 +970,11 @@ void handle_command_sequence(char input_char, char *output_char, bool *forward)
                 break;
 
             case SUBCOMMAND_XMODEM:
-                switch (input_char)
-                {
-                    case KEY_0:
-                        tio_printf("Send file with XMODEM-1K");
-                        tio_printf_raw("Enter file name: ");
-                        if (tio_readln())
-                        {
-                            int ret;
-
-                            tio_printf("Sending file '%s'  ", line);
-                            tio_printf("Press any key to abort transfer");
-                            ret = xymodem_send(device_fd, line, XMODEM_1K);
-                            tio_printf("%s", ret < 0 ? "Aborted" : "Done");
-                        }
-                        break;
-
-                    case KEY_1:
-                        tio_printf("Send file with XMODEM-CRC");
-                        tio_printf_raw("Enter file name: ");
-                        if (tio_readln())
-                        {
-                            int ret;
-
-                            tio_printf("Sending file '%s'  ", line);
-                            tio_printf("Press any key to abort transfer");
-                            ret = xymodem_send(device_fd, line, XMODEM_CRC);
-                            tio_printf("%s", ret < 0 ? "Aborted" : "Done");
-                        }
-                        break;
-
-                    case KEY_2:
-                        tio_printf("Receive file with XMODEM-CRC");
-                        tio_printf_raw("Enter file name: ");
-                        if (tio_readln())
-                        {
-                            int ret;
-
-                            tio_printf("Ready to receiving file '%s'  ", line);
-                            tio_printf("Press any key to abort transfer");
-                            ret = xymodem_send(device_fd, line, XMODEM_CRC);
-                            tio_printf("%s", ret < 0 ? "Aborted" : "Done");
-                        }
-                        break;
-
-                    default:
-                        tio_error_print("Invalid protocol option");
-                        break;
-                }
+                xmodem_command(input_char);
                 break;
 
             case SUBCOMMAND_MAP:
-                switch (input_char)
-                {
-                    case KEY_0:
-                        option.map_i_cr_nl = !option.map_i_cr_nl;
-                        tty_reconfigure();
-                        tio_printf("ICRNL is %s", option.map_i_cr_nl ? "set" : "unset");
-                        break;
-                    case KEY_1:
-                        option.map_ign_cr = !option.map_ign_cr;
-                        tty_reconfigure();
-                        tio_printf("IGNCR is %s", option.map_ign_cr ? "set" : "unset");
-                        break;
-                    case KEY_2:
-                        option.map_i_ff_escc = !option.map_i_ff_escc;
-                        tio_printf("IFFESCC is %s", option.map_i_ff_escc ? "set" : "unset");
-                        break;
-                    case KEY_3:
-                        option.map_i_nl_cr = !option.map_i_nl_cr;
-                        tty_reconfigure();
-                        tio_printf("INLCR is %s", option.map_i_nl_cr ? "set" : "unset");
-                        break;
-                    case KEY_4:
-                        option.map_i_nl_crnl = !option.map_i_nl_crnl;
-                        tio_printf("INLCRNL is %s", option.map_i_nl_crnl ? "set" : "unset");
-                        break;
-                    case KEY_5:
-                        option.map_i_cr_crnl = !option.map_i_cr_crnl;
-                        tio_printf("ICRCRNL is %s", option.map_i_cr_crnl ? "set" : "unset");
-                        break;
-                    case KEY_6:
-                        option.map_i_msb2lsb = !option.map_i_msb2lsb;
-                        tio_printf("IMSB2LSB is %s", option.map_i_msb2lsb ? "set" : "unset");
-                        break;
-                    case KEY_7:
-                        option.map_o_cr_nl = !option.map_o_cr_nl;
-                        tio_printf("OCRNL is %s", option.map_o_cr_nl ? "set" : "unset");
-                        break;
-                    case KEY_8:
-                        option.map_o_del_bs = !option.map_o_del_bs;
-                        tio_printf("ODELBS is %s", option.map_o_del_bs ? "set" : "unset");
-                        break;
-                    case KEY_9:
-                        option.map_o_nl_crnl = !option.map_o_nl_crnl;
-                        tio_printf("ONLCRNL is %s", option.map_o_nl_crnl ? "set" : "unset");
-                        break;
-                    case KEY_A:
-                        option.map_o_ltu = !option.map_o_ltu;
-                        tio_printf("OLTU is %s", option.map_o_ltu ? "set" : "unset");
-                        break;
-                    case KEY_B:
-                        option.map_o_nulbrk = !option.map_o_nulbrk;
-                        tio_printf("ONULBRK is %s", option.map_o_nulbrk ? "set" : "unset");
-                        break;
-                    case KEY_C:
-                        option.map_o_ign_cr = !option.map_o_ign_cr;
-                        tio_printf("OIGNCR is %s", option.map_o_ign_cr ? "set" : "unset");
-                        break;
-                    default:
-                        tio_error_print("Invalid input");
-                        break;
-                }
+                toggle_mapping(input_char);
                 break;
         }
 
@@ -856,29 +1002,7 @@ void handle_command_sequence(char input_char, char *output_char, bool *forward)
         switch (input_char)
         {
             case KEY_QUESTION:
-                tio_printf("Key commands:");
-                tio_printf(" ctrl-%c ?       List available key commands", option.prefix_key);
-                tio_printf(" ctrl-%c b       Send break", option.prefix_key);
-                tio_printf(" ctrl-%c c       Show configuration", option.prefix_key);
-                tio_printf(" ctrl-%c e       Toggle local echo mode", option.prefix_key);
-                tio_printf(" ctrl-%c f       Toggle log to file", option.prefix_key);
-                tio_printf(" ctrl-%c F       Flush data I/O buffers", option.prefix_key);
-                tio_printf(" ctrl-%c g       Toggle serial port line", option.prefix_key);
-                tio_printf(" ctrl-%c i       Toggle input mode", option.prefix_key);
-                tio_printf(" ctrl-%c l       Clear screen", option.prefix_key);
-                tio_printf(" ctrl-%c L       Show line states", option.prefix_key);
-                tio_printf(" ctrl-%c m       Change mapping of characters on input or output", option.prefix_key);
-                tio_printf(" ctrl-%c o       Toggle output mode", option.prefix_key);
-                tio_printf(" ctrl-%c p       Pulse serial port line", option.prefix_key);
-                tio_printf(" ctrl-%c q       Quit", option.prefix_key);
-                tio_printf(" ctrl-%c r       Run script", option.prefix_key);
-                tio_printf(" ctrl-%c R       Execute shell command with I/O redirected to device", option.prefix_key);
-                tio_printf(" ctrl-%c s       Show statistics", option.prefix_key);
-                tio_printf(" ctrl-%c t       Toggle line timestamp mode", option.prefix_key);
-                tio_printf(" ctrl-%c v       Show version", option.prefix_key);
-                tio_printf(" ctrl-%c x       Send/Receive file via Xmodem", option.prefix_key);
-                tio_printf(" ctrl-%c y       Send file via Ymodem", option.prefix_key);
-                tio_printf(" ctrl-%c ctrl-%c  Send ctrl-%c character", option.prefix_key, option.prefix_key, option.prefix_key);
+                print_commands();
                 break;
 
             case KEY_SHIFT_L:
@@ -897,19 +1021,7 @@ void handle_command_sequence(char input_char, char *output_char, bool *forward)
                 break;
 
             case KEY_F:
-                if (option.log)
-                {
-                    log_close();
-                    option.log = false;
-                }
-                else
-                {
-                    if (log_open(option.log_filename) == 0)
-                    {
-                        option.log = true;
-                    }
-                }
-                tio_printf("Switched log to file %s", option.log ? "on" : "off");
+                toggle_file_log();
                 break;
 
             case KEY_SHIFT_F:
@@ -962,47 +1074,11 @@ void handle_command_sequence(char input_char, char *output_char, bool *forward)
                 break;
 
             case KEY_I:
-                option.input_mode += 1;
-                switch (option.input_mode)
-                {
-                    case INPUT_MODE_NORMAL:
-                        break;
-
-                    case INPUT_MODE_HEX:
-                        option.input_mode = INPUT_MODE_HEX;
-                        tio_printf("Switched input mode to hex");
-                        break;
-
-                    case INPUT_MODE_LINE:
-                        option.input_mode = INPUT_MODE_LINE;
-                        tio_printf("Switched input mode to line");
-                        break;
-
-                    case INPUT_MODE_END:
-                        option.input_mode = INPUT_MODE_NORMAL;
-                        tio_printf("Switched input mode to normal");
-                        break;
-                }
+                cycle_input_mode();
                 break;
 
             case KEY_O:
-                option.output_mode += 1;
-                switch (option.output_mode)
-                {
-                    case OUTPUT_MODE_NORMAL:
-                        break;
-
-                    case OUTPUT_MODE_HEX:
-                        tty_output_mode_set(OUTPUT_MODE_HEX);
-                        tio_printf("Switched output mode to hex");
-                        break;
-
-                    case OUTPUT_MODE_END:
-                        option.output_mode = OUTPUT_MODE_NORMAL;
-                        tty_output_mode_set(OUTPUT_MODE_NORMAL);
-                        tio_printf("Switched output mode to normal");
-                        break;
-                }
+                cycle_output_mode();
                 break;
 
             case KEY_L:
@@ -1011,35 +1087,7 @@ void handle_command_sequence(char input_char, char *output_char, bool *forward)
                 break;
 
             case KEY_M:
-                /* Change mapping of characters on input or output */
-                tio_printf("Please enter which mapping to set or unset:");
-                tio_printf(" (0) ICRNL: %s mapping CR to NL on input (unless IGNCR is set)",
-                        option.map_i_cr_nl ? "Unset" : "Set");
-                tio_printf(" (1) IGNCR: %s ignoring CR on input",
-                        option.map_ign_cr ? "Unset" : "Set");
-                tio_printf(" (2) IFFESCC: %s mapping FF to ESC-c on input",
-                        option.map_i_ff_escc ? "Unset" : "Set");
-                tio_printf(" (3) INLCR: %s mapping NL to CR on input",
-                        option.map_i_nl_cr ? "Unset" : "Set");
-                tio_printf(" (4) INLCRNL: %s mapping NL to CR-NL on input",
-                        option.map_i_nl_crnl ? "Unset" : "Set");
-                tio_printf(" (5) ICRCRNL: %s mapping CR to CR-NL on input",
-                        option.map_i_cr_crnl ? "Unset" : "Set");
-                tio_printf(" (6) IMSB2LSB: %s mapping MSB bit order to LSB on input",
-                        option.map_i_msb2lsb ? "Unset" : "Set");
-                tio_printf(" (7) OCRNL: %s mapping CR to NL on output",
-                        option.map_o_cr_nl ? "Unset" : "Set");
-                tio_printf(" (8) ODELBS: %s mapping DEL to BS on output",
-                        option.map_o_del_bs ? "Unset" : "Set");
-                tio_printf(" (9) ONLCRNL: %s mapping NL to CR-NL on output",
-                        option.map_o_nl_crnl ? "Unset" : "Set");
-                tio_printf(" (a) OLTU: %s mapping lowercase to uppercase on output",
-                        option.map_o_ltu ? "Unset" : "Set");
-                tio_printf(" (b) ONULBRK: %s mapping NUL to send break signal on output",
-                        option.map_o_nulbrk ? "Unset" : "Set");
-                tio_printf(" (c) OIGNCR: %s ignoring CR on output",
-                        option.map_o_ign_cr ? "Unset" : "Set");
-
+                print_mapping_choices();
                 // Process next input character as sub command
                 sub_command = SUBCOMMAND_MAP;
                 break;
@@ -1049,19 +1097,7 @@ void handle_command_sequence(char input_char, char *output_char, bool *forward)
                 exit(EXIT_SUCCESS);
 
             case KEY_R:
-                /* Run script */
-                tio_printf("Run Lua script")
-                tio_printf_raw("Enter file name: ");
-                if (tio_readln())
-                {
-                    clear_line();
-                    script_run(device_fd, line);
-                }
-                else
-                {
-                    clear_line();
-                    script_run(device_fd, NULL);
-                }
+                prompt_script();
                 break;
 
             case KEY_SHIFT_R:
@@ -1080,34 +1116,7 @@ void handle_command_sequence(char input_char, char *output_char, bool *forward)
                 break;
 
             case KEY_T:
-                option.timestamp += 1;
-                switch (option.timestamp)
-                {
-                    case TIMESTAMP_NONE:
-                        break;
-                    case TIMESTAMP_24HOUR:
-                        tio_printf("Switched timestamp mode to 24hour");
-                        break;
-                    case TIMESTAMP_24HOUR_START:
-                        tio_printf("Switched timestamp mode to 24hour-start");
-                        break;
-                    case TIMESTAMP_24HOUR_DELTA:
-                        tio_printf("Switched timestamp mode to 24hour-delta");
-                        break;
-                    case TIMESTAMP_ISO8601:
-                        tio_printf("Switched timestamp mode to iso8601");
-                        break;
-                    case TIMESTAMP_EPOCH:
-                        tio_printf("Switched timestamp mode to epoch");
-                        break;
-                    case TIMESTAMP_EPOCH_USEC:
-                        tio_printf("Switched timestamp mode to epoch with subdivision in microseconds");
-                        break;
-                    case TIMESTAMP_END:
-                        option.timestamp = TIMESTAMP_NONE;
-                        tio_printf("Switched timestamp mode off");
-                        break;
-                }
+                cycle_timestamp();
                 break;
 
             case KEY_V:
@@ -2197,52 +2206,59 @@ void list_serial_devices(void)
     list_serial_devices_by_path();
 }
 
+static void wait_for_new_device(void)
+{
+    GList *iter;
+    device_t *device;
+    double uptime_minimum = 0;
+    bool no_new = true;
+    tty_search_for_serial_devices();
+
+    // Save smallest uptime
+    if (g_list_length(device_list) > 0)
+    {
+        // Get latest registered device (smallest uptime)
+        GList *last = g_list_last(device_list);
+        device = last->data;
+        uptime_minimum = device->uptime;
+    }
+
+    tio_printf("Waiting for tty device..");
+
+    while (no_new)
+    {
+        tty_search_for_serial_devices();
+
+        // Iterate through the device list generated by search
+        for (iter = device_list; iter != NULL; iter = g_list_next(iter))
+        {
+            device = (device_t *) iter->data;
+
+            // Find first new device
+            if (device->uptime < uptime_minimum)
+            {
+                // Match found -> update device
+                device_name = device->path;
+                no_new = false;
+                break;
+            }
+        }
+        if (no_new)
+        {
+            usleep(500*1000); // Sleep 0.5 s
+        }
+    }
+}
+
 void tty_search(void)
 {
     GList *iter;
     device_t *device = NULL;
-    double uptime_minimum = 0;
-    bool no_new = true;
 
     switch (option.auto_connect)
     {
         case AUTO_CONNECT_NEW:
-            tty_search_for_serial_devices();
-
-            // Save smallest uptime
-            if (g_list_length(device_list) > 0)
-            {
-                // Get latest registered device (smallest uptime)
-                GList *last = g_list_last(device_list);
-                device = last->data;
-                uptime_minimum = device->uptime;
-            }
-
-            tio_printf("Waiting for tty device..");
-
-            while (no_new)
-            {
-                tty_search_for_serial_devices();
-
-                // Iterate through the device list generated by search
-                for (iter = device_list; iter != NULL; iter = g_list_next(iter))
-                {
-                    device = (device_t *) iter->data;
-
-                    // Find first new device
-                    if (device->uptime < uptime_minimum)
-                    {
-                        // Match found -> update device
-                        device_name = device->path;
-                        no_new = false;
-                        break;
-                    }
-                }
-                if (no_new)
-                {
-                    usleep(500*1000); // Sleep 0.5 s
-                }
-            }
+            wait_for_new_device();
             return;
 
         case AUTO_CONNECT_LATEST:
@@ -2257,35 +2273,17 @@ void tty_search(void)
             return;
 
         case AUTO_CONNECT_DIRECT:
-            if (config.device != NULL)
-            {
-                // Prioritize any device result of the configuration file first
-                // Meaning a pattern or section/group have been matched the cmdline target.
-                device_name = config.device;
-            }
-            else
-            {
-                // Fallback to use the target direcly
-                device_name = option.target;
-            }
+            device_name = config.device ? config.device : option.target;
+            if (strlen(device_name) != TOPOLOGY_ID_SIZE) return;
 
-            if (strlen(device_name) == TOPOLOGY_ID_SIZE)
+            tty_search_for_serial_devices();
+            for (iter = device_list; iter; iter = g_list_next(iter))
             {
-                // Potential topology ID detected -> trigger device search
-                tty_search_for_serial_devices();
-
-                // Iterate through the device list generated by search
-                for (iter = device_list; iter != NULL; iter = g_list_next(iter))
+                device = iter->data;
+                if (strcmp(device->tid, device_name) == 0)
                 {
-                    device = (device_t *) iter->data;
-
-                    if (strcmp(device->tid, device_name) == 0)
-                    {
-                        // Topology ID match found -> use corresponding device name
-                        device_name = device->path;
-
-                        return;
-                    }
+                    device_name = device->path;
+                    return;
                 }
             }
             break;
@@ -2429,6 +2427,40 @@ void tty_restore(void)
     }
 }
 
+static void forward_normal(int fd, char output_char)
+{
+    int status;
+    if (option.input_mode == INPUT_MODE_HEX)
+    {
+        handle_hex_prompt(output_char);
+    }
+    else
+    {
+        /* Send output to tty device */
+        if (option.input_mode != INPUT_MODE_LINE)
+        {
+            optional_local_echo(output_char);
+        }
+
+        if ((output_char == 0) && (option.map_o_nulbrk))
+        {
+            status = tcsendbreak(fd, 0);
+        }
+        else
+        {
+            status = tty_write(fd, &output_char, 1);
+        }
+
+        if (status < 0)
+        {
+            tio_warning_printf("Could not write to tty device");
+        }
+
+        /* Update transmit statistics */
+        tx_total++;
+    }
+}
+
 void forward_to_tty(int fd, char output_char)
 {
     int status;
@@ -2467,35 +2499,7 @@ void forward_to_tty(int fd, char output_char)
         switch (option.output_mode)
         {
             case OUTPUT_MODE_NORMAL:
-                if (option.input_mode == INPUT_MODE_HEX)
-                {
-                    handle_hex_prompt(output_char);
-                }
-                else
-                {
-                    /* Send output to tty device */
-                    if (option.input_mode != INPUT_MODE_LINE)
-                    {
-                        optional_local_echo(output_char);
-                    }
-
-                    if ((output_char == 0) && (option.map_o_nulbrk))
-                    {
-                        status = tcsendbreak(fd, 0);
-                    }
-                    else
-                    {
-                        status = tty_write(fd, &output_char, 1);
-                    }
-
-                    if (status < 0)
-                    {
-                        tio_warning_printf("Could not write to tty device");
-                    }
-
-                    /* Update transmit statistics */
-                    tx_total++;
-                }
+                forward_normal(fd, output_char);
                 break;
 
             case OUTPUT_MODE_HEX:
@@ -2524,6 +2528,25 @@ void forward_to_tty(int fd, char output_char)
     }
 }
 
+static void print_hex_prefix(unsigned long count)
+{
+    static bool first = true;
+    if (option.hex_n_value <= 0 || count % option.hex_n_value) return;
+    if (!first)
+    {
+        fputs("\r\n", stdout);
+        if (option.log) log_putc('\n');
+    }
+    first = false;
+    if (option.timestamp == TIMESTAMP_NONE) return;
+    const char *now = timestamp_current_time();
+    if (now)
+    {
+        ansi_printf_raw("[%s] ", now);
+        if (option.log) log_printf("[%s] ", now);
+    }
+}
+
 int tty_connect(void)
 {
     fd_set rdfs;           /* Read file descriptor set */
@@ -2537,7 +2560,16 @@ int tty_connect(void)
     struct timeval tval_before = {}, tval_now, tval_result;
 
     /* Open tty device */
-    device_fd = open(device_name, O_RDWR | O_NOCTTY | O_NONBLOCK);
+    char resolved[PATH_MAX];
+    struct stat device;
+    if (!realpath(device_name, resolved))
+        goto error_open;
+    if (strncmp(resolved, "/dev/", 5))
+    {
+        tio_error_printf_silent("Expected a character device under /dev");
+        goto error_open;
+    }
+    device_fd = open(resolved, O_RDWR | O_NOCTTY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
     if (device_fd < 0)
     {
         tio_error_printf_silent("Could not open tty device (%s)", strerror(errno));
@@ -2545,7 +2577,7 @@ int tty_connect(void)
     }
 
     /* Make sure device is of tty type */
-    if (!isatty(device_fd))
+    if (fstat(device_fd, &device) || !S_ISCHR(device.st_mode) || !isatty(device_fd))
     {
         tio_error_printf("Not a tty device");
         exit(EXIT_FAILURE);;
@@ -2764,55 +2796,8 @@ int tty_connect(void)
                             break;
 
                         case OUTPUT_MODE_HEX:
-                            // Support hexN mode
-                            if (option.hex_n_value > 0)
-                            {
-                                static bool first_ = true;
-                                if ((count % option.hex_n_value) == 0)
-                                {
-                                    if (option.timestamp != TIMESTAMP_NONE)
-                                    {
-                                        now = timestamp_current_time();
-                                        if (first_)
-                                        {
-                                            ansi_printf_raw("[%s] ", now);
-                                            if (option.log)
-                                            {
-                                                log_printf("[%s] ", now);
-                                            }
-                                            first_ = false;
-                                        }
-                                        else
-                                        {
-                                            ansi_printf_raw("\r\n[%s] ", now);
-                                            if (option.log)
-                                            {
-                                                log_printf("\n[%s] ", now);
-                                            }
-                                        }
-                                    }
-                                    else
-                                    {
-                                        if (first_)
-                                        {
-                                            // Do nothing
-                                            first_ = false;
-                                        }
-                                        else
-                                        {
-                                            putchar('\r');
-                                            putchar('\n');
-
-                                            if (option.log)
-                                            {
-                                                log_putc('\n');
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            count++;
-                        break;
+                            print_hex_prefix(count++);
+                            break;
 
                         default:
                             tio_error_printf("Unknown output mode");

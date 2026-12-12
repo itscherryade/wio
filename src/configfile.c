@@ -1,3 +1,4 @@
+/* Modified for wio, 2026-12-12. */
 /*
  * tio - a serial device I/O tool
  *
@@ -146,6 +147,10 @@ static void config_get_bool(GKeyFile *key_file, gchar *group, gchar *key, bool *
     *dest = value;
 }
 
+// Apply settings from one matching profile to the current session.
+// Missing keys preserve earlier defaults. The typed readers reject malformed
+// values before the serial device opens. Strings returned by GLib belong to
+// the caller and must be released after conversion or retained by the profile.
 static void config_parse_keys(GKeyFile *key_file, char *group)
 {
     char *string = NULL;
@@ -506,34 +511,32 @@ error:
 
 static void config_file_process_line(const char *line, GString *buffer, GList **included_files, bool test)
 {
-    if (strncmp(line, "[include ", 9) == 0 && line[strlen(line) - 2] == ']')
+    if (strncmp(line, "[include ", 9) == 0)
     {
-        char include_filename[MAX_LINE_LENGTH];
+        size_t end = strcspn(line, "\r\n");
+        char root[PATH_MAX], resolved[PATH_MAX], name[MAX_LINE_LENGTH];
+        if (end <= 10 || end >= sizeof name || line[end - 1] != ']')
+            goto invalid_include;
+        memcpy(name, line + 9, end - 10);
+        name[end - 10] = 0;
 
-        // Construct the format string safely
-        char format_string[50];
-        snprintf(format_string, sizeof(format_string), "[include %%%ds]", MAX_LINE_LENGTH - 1);
-
-        int ret = sscanf(line, format_string, include_filename);
-        if (ret != 1)
-        {
+        // Resolve aliases before checking containment and detecting cycles.
+        if (!getcwd(root, sizeof root) || !realpath(name, resolved))
+            goto invalid_include;
+        size_t len = strlen(root);
+        if (strncmp(root, resolved, len) || resolved[len] != '/')
+            goto invalid_include;
+        if (g_list_find_custom(*included_files, resolved, (GCompareFunc)strcmp))
             return;
-        }
+        if (g_list_length(*included_files) >= 64)
+            goto invalid_include;
+        *included_files = g_list_append(*included_files, g_strdup(resolved));
+        config_file_process(resolved, buffer, included_files, test);
+        return;
 
-        // Remove the trailing ']' character
-        include_filename[strlen(include_filename) - 1] = '\0';
-
-        if (g_list_find_custom(*included_files, include_filename, (GCompareFunc)strcmp) != NULL)
-        {
-            // Already included, avoid recursion
-            return;
-        }
-
-        // Add to included files list
-        *included_files = g_list_append(*included_files, g_strdup(include_filename));
-
-        // Process the included file
-        config_file_process(include_filename, buffer, included_files, test);
+invalid_include:
+        tio_error_print("Invalid include in configuration directory");
+        exit(EXIT_FAILURE);
     }
     else
     {
@@ -558,6 +561,7 @@ static void config_file_process(const char *filename, GString *buffer, GList **i
             g_error_free(error);
             exit(EXIT_FAILURE);
         }
+        g_key_file_free(keyfile);
     }
 
     FILE *file = fopen(filename, "r");
@@ -578,15 +582,16 @@ static void config_file_load(const char *filename, GString *buffer, bool test)
     char *config_file_dir = dirname(strdup(config.path));
     GList *included_files = NULL;
 
-    getcwd(current_dir, PATH_MAX);
-
-    // Change to the directory of the configuration file
-    chdir(config_file_dir);
+    if (!getcwd(current_dir, PATH_MAX) || chdir(config_file_dir))
+    {
+        tio_error_print("Cannot enter configuration directory");
+        exit(EXIT_FAILURE);
+    }
 
     config_file_process(filename, buffer, &included_files, test);
 
     // Restore current directory
-    chdir(current_dir);
+    if (chdir(current_dir)) exit(EXIT_FAILURE);
 
     // Free memory
     g_list_free_full(included_files, g_free);

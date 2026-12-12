@@ -28,9 +28,9 @@ Review [install.ps1](install.ps1) or [install.sh](install.sh) before executing r
 
 ## Linux and macOS
 
-GitHub Actions tests Linux and macOS on x86-64 and ARM64 using a pseudo-terminal and two encrypted clients.
+GitHub Actions tests Linux and macOS on x86-64 and ARM64 using a pseudo-terminal and two encrypted clients. macOS binaries target macOS 15 or later.
 
-Build from a checkout with CMake 3.22+, a C compiler and Python 3. The build fetches the pinned Mbed TLS source.
+Build from a checkout with CMake 3.22+, a C compiler and Python 3. The build fetches the pinned Mbed TLS source. All platforms use a TLS 1.3-only configuration with AES-128-GCM.
 
 ```bash
 cmake -S . -B build/unix -DCMAKE_BUILD_TYPE=Release
@@ -63,7 +63,7 @@ Run `wio` without a target to open the interactive picker. Use **↑/↓** to na
 | `Connect to TCP host` | Enter `labhost:5000` or `[::1]:5000`. No local COM port is required. |
 | `Share COM3 over TCP (localhost)` | Enter a port or accept `5000` to listen on `127.0.0.1`. |
 
-Serial options limit the picker to COM connections. Explicit targets bypass it. For scripts and redirected stdin, supply a COM name or TCP URI.
+Serial options limit the picker to COM connections. Explicit targets bypass it. Both `-b 115200` and `--baudrate=115200` are accepted on Windows. For scripts and redirected stdin, supply a COM name or TCP URI.
 
 The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/ci.yml?query=branch%3Amain) after Preview 2. Preview 2 uses plaintext TCP. Use it for local serial only. Build both ends from current source for encrypted sharing. The Windows build downloads and verifies Mbed TLS on first use.
 
@@ -123,7 +123,7 @@ The first bridge launch creates a random 32-byte key at `%LOCALAPPDATA%\wio\brid
 $env:WIO_KEY_FILE = "$HOME\.wio\lab.key"
 ```
 
-The override applies to hosts and clients and must name an existing binary key. Anyone with the key can operate the console or impersonate the host. To revoke it, stop the bridge, replace the shared key and provision each trusted client again.
+The override applies to hosts and clients and must name an existing regular binary key file using an absolute path. On Windows, use a drive-letter path. Anyone with the key can operate the console or impersonate the host. To revoke it, stop the bridge, replace the shared key and provision each trusted client again.
 
 One wio process holds the exclusive COM handle. Every client sees the same serial output and can write to the same console. Coordinate input, especially during autoboot. A second client joins the existing session, including any authenticated shell.
 
@@ -198,5 +198,7 @@ Configure baud rate, framing and flow control on the host. The bridge carries se
 | RX works but commands never reach the target | Check the adapter TX path and whether RTS/CTS was enabled on a three-wire link. |
 
 ---
+
+For device selection by path or topology ID and log file requirements in the retained Meson build, see the [upstream commands and configuration notes](CONTRIBUTING.md#upstream-compatibility).
 
 Based on [tio](https://github.com/tio/tio/commit/6fb3a64) · [Authors](AUTHORS) · [GPL-2.0-or-later](COPYING)

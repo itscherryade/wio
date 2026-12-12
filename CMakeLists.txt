@@ -8,6 +8,7 @@ set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "")
 set(WIO_TLS_ARCHIVE "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2" CACHE STRING "Mbed TLS source")
 FetchContent_Declare(mbedtls URL "${WIO_TLS_ARCHIVE}"
     URL_HASH SHA256=bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b)
+set(MBEDTLS_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/src/wio_tls_config.h" CACHE FILEPATH "" FORCE)
 FetchContent_MakeAvailable(mbedtls)
 add_executable(wio src/posix.c src/options.c)
 target_compile_definitions(wio PRIVATE WIO_POSIX)
