@@ -17,16 +17,20 @@
 
 static char hostname[256], service[6];
 
-static bool valid_service(const char *s)
+static bool set_service(const char *s)
 {
-    return *s && strlen(s) <= 5 && !s[strspn(s, "0123456789")] &&
-           atoi(s) > 0 && atoi(s) <= 65535;
+    size_t n = strlen(s);
+    if (!n || n >= sizeof service || strspn(s, "0123456789") != n) return false;
+    int port = atoi(s);
+    if (port < 1 || port > 65535) return false;
+    memcpy(service, s, n + 1);
+    return true;
 }
 
 static bool endpoint(const char *host)
 {
     const char *colon = strrchr(host, ':');
-    if (!colon || !valid_service(colon + 1)) return false;
+    if (!colon) return false;
     const char *end = colon;
     if (*host == '[') {
         if (colon[-1] != ']') return false;
@@ -36,8 +40,7 @@ static bool endpoint(const char *host)
     if (end <= host || (size_t)(end - host) >= sizeof hostname) return false;
     memcpy(hostname, host, end - host);
     hostname[end - host] = 0;
-    strcpy(service, colon + 1);
-    return true;
+    return set_service(colon + 1);
 }
 
 static SOCKET dial(void)
@@ -86,8 +89,7 @@ static bool bridge_address(const char *spec)
     else if (!strncmp(spec, "inet6:", 6)) family = AF_INET6;
     else return false;
     spec += family == AF_INET ? 5 : 6;
-    if (valid_service(spec)) {
-        strcpy(service, spec);
+    if (set_service(spec)) {
         strcpy(bind_address, family == AF_INET ? "0.0.0.0" : "::");
         return true;
     }

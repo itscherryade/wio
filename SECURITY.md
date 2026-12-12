@@ -8,7 +8,7 @@ Include the affected commit (see the installed REVISION file), Windows version, 
 
 ## Supported builds
 
-Security fixes target the latest main branch. Development builds and older snapshots have no separate maintenance track. This project does not currently provide signed releases. For development builds, use a successful main run from this repository and compare the installer hash against the run summary. A checksum alone cannot establish publisher identity.
+Security fixes target the latest main branch. Development builds and older snapshots have no separate maintenance track. This project does not currently provide signed releases. For published builds, use GitHub Releases and compare the hashes with SHA256SUMS.txt. For development builds, use a successful main run from this repository and compare the installer hash against the run summary. A checksum alone cannot establish publisher identity.
 
 ## Use wio safely
 
@@ -19,4 +19,6 @@ Security fixes target the latest main branch. Development builds and older snaps
 
 ## Review a pull request
 
-All changes to main require a pull request. Only @itscherryade may authorize a merge. After reviewing the diff and checks, the owner opens the **Owner review** run and selects **Review deployments** for **owner-approval**. This records permission for that revision, including for an owner-authored PR. The job runs no contributor code and deploys nothing. New commits need fresh approval.
+All changes to main require a pull request, passing Windows analysis and packaging checks, and resolved discussions. Direct pushes, force pushes and deletion are blocked for administrators too.
+
+Anyone can leave a review. Only users with write access can merge. Currently @itscherryade is the sole maintainer. A separate approving review is not required, so the maintainer can merge their own pull requests. Release publication has its own approval step.

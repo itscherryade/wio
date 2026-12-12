@@ -6,6 +6,12 @@
 
 static void settings(void)
 {
+    assert(endpoint("localhost:65535") && !strcmp(service, "65535"));
+    assert(endpoint("[::1]:00001") && !strcmp(service, "00001"));
+    assert(!endpoint("host:65536") && !endpoint("host:000001"));
+    assert(!endpoint("host:0") && !endpoint("host:") && !endpoint("host:12a"));
+    assert(bridge_address("inet:65535") && !strcmp(service, "65535"));
+    assert(!bridge_address("inet:000001") && !bridge_address("inet:65536"));
     DCB d = {0};
     configure(&d);
     assert(d.BaudRate == 115200 && d.ByteSize == 8 && d.StopBits == ONESTOPBIT);
