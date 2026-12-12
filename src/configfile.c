@@ -46,7 +46,7 @@ struct config_t config = {};
 static void config_file_load(const char *filename, GString *buffer, bool test);
 static void config_file_process(const char *filename, GString *buffer, GList **included_files, bool test);
 
-static void config_get_string(GKeyFile *key_file, gchar *group, gchar *key, char **dest, char *allowed_string, ...)
+static void config_get_string(GKeyFile *key_file, gchar *group, const gchar *key, char **dest, char *allowed_string, ...)
 {
     (void)dest;
     GError *error = NULL;
@@ -147,14 +147,11 @@ static void config_get_bool(GKeyFile *key_file, gchar *group, gchar *key, bool *
     *dest = value;
 }
 
-// Apply settings from one matching profile to the current session.
-// Missing keys preserve earlier defaults. The typed readers reject malformed
-// values before the serial device opens. Strings returned by GLib belong to
-// the caller and must be released after conversion or retained by the profile.
-static void config_parse_keys(GKeyFile *key_file, char *group)
+static void parse_serial_settings(GKeyFile *key_file, char *group)
 {
     char *string = NULL;
 
+    // Resolve device selection and framing before applying terminal options.
     config_get_string(key_file, group, "device", &config.device, NULL);
     config_get_integer(key_file, group, "baudrate", &option.baudrate, 0, INT_MAX);
     config_get_integer(key_file, group, "databits", &option.databits, 5, 8);
@@ -191,9 +188,16 @@ static void config_parse_keys(GKeyFile *key_file, char *group)
         string = NULL;
     }
     config_get_string(key_file, group, "exclude-devices", &option.exclude_devices, NULL);
-    config_get_string(key_file, group, "exclude-drivers", &option.exclude_devices, NULL);
-    config_get_string(key_file, group, "exclude-tids", &option.exclude_devices, NULL);
+    config_get_string(key_file, group, "exclude-drivers", &option.exclude_drivers, NULL);
+    config_get_string(key_file, group, "exclude-tids", &option.exclude_tids, NULL);
     config_get_bool(key_file, group, "no-reconnect", &option.no_reconnect);
+}
+
+static void parse_display_settings(GKeyFile *key_file, char *group)
+{
+    char *string = NULL;
+
+    // Retain the inherited timestamp format unless this group disables or replaces it.
     config_get_bool(key_file, group, "local-echo", &option.local_echo);
     config_get_string(key_file, group, "input-mode", &string, "normal", "hex", "line", NULL);
     if (string != NULL)
@@ -209,7 +213,10 @@ static void config_parse_keys(GKeyFile *key_file, char *group)
         g_free((void *)string);
         string = NULL;
     }
-    config_get_bool(key_file, group, "timestamp", (bool*) &option.timestamp);
+    bool enabled = option.timestamp != TIMESTAMP_NONE;
+    config_get_bool(key_file, group, "timestamp", &enabled);
+    if (!enabled) option.timestamp = TIMESTAMP_NONE;
+    else if (option.timestamp == TIMESTAMP_NONE) option.timestamp = TIMESTAMP_24HOUR;
     if (option.timestamp != TIMESTAMP_NONE)
     {
         config_get_string(key_file, group, "timestamp-format", &string, "24hour", "24hour-start", "24hour-delta", "iso8601", "epoch", "epoch-usec", NULL);
@@ -260,9 +267,19 @@ static void config_parse_keys(GKeyFile *key_file, char *group)
         g_free((void *)string);
         string = NULL;
     }
+}
+
+static void parse_session_settings(GKeyFile *key_file, char *group)
+{
+    char *string = NULL;
+
+    // Keep script paths for the session. Convert transient option strings immediately.
     config_get_string(key_file, group, "socket", &option.socket, NULL);
     config_get_bool(key_file, group, "rs-485", &option.rs485);
-    config_get_string(key_file, group, "rs-385-config", &string, NULL);
+    // Accept the historical spelling only when the documented key is absent.
+    const char *rs_key = g_key_file_has_key(key_file, group, "rs-485-config", NULL)
+        ? "rs-485-config" : "rs-385-config";
+    config_get_string(key_file, group, rs_key, &string, NULL);
     if (string != NULL)
     {
         rs485_parse_config(string);
@@ -313,6 +330,17 @@ static void config_parse_keys(GKeyFile *key_file, char *group)
         g_free((void *)string);
         string = NULL;
     }
+}
+
+// Apply settings from one matching profile to the current session.
+// Missing keys preserve earlier defaults. The typed readers reject malformed
+// values before the serial device opens. Strings returned by GLib belong to
+// the caller and must be released after conversion or retained by the profile.
+static void config_parse_keys(GKeyFile *key_file, char *group)
+{
+    parse_serial_settings(key_file, group);
+    parse_display_settings(key_file, group);
+    parse_session_settings(key_file, group);
 }
 
 static int config_file_resolve(void)
