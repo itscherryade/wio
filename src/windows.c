@@ -139,7 +139,8 @@ static void stop_bridge(void)
 
 static void usage(void)
 {
-    puts("wio [options] COM12 | wio [options] tcp://host:port | wio --list\n"
+    puts("wio [options] [COM12 | tcp://host:port] | wio --list\n"
+         "  No target: choose a COM port or TCP connection interactively\n"
          "  -b --baudrate BPS      115200\n"
          "  -d --databits 5..8     8\n"
          "  -s --stopbits 1|2      1\n"
@@ -169,34 +170,182 @@ static int compare_ports(const void *a, const void *b)
     return *(const int *)a - *(const int *)b;
 }
 
-static int list_ports(void)
+static int enumerate_ports(int **result)
 {
     DWORD size = 16384;
     char *names;
     for (;;) {
         names = malloc(size);
-        if (!names) return 1;
+        if (!names) return -1;
         if (QueryDosDeviceA(NULL, names, size)) break;
         DWORD error = GetLastError();
         free(names);
         if (error != ERROR_INSUFFICIENT_BUFFER || size >= 16777216) {
             fprintf(stderr, "QueryDosDevice failed (%lu)\n", error);
-            return 1;
+            return -1;
         }
         size *= 2;
     }
-    int *ports = malloc(size * sizeof(int));
-    if (!ports) { free(names); return 1; }
+    // The shortest matching device name is "COM1" plus a terminator.
+    int *ports = malloc((size / 5 + 1) * sizeof(int));
+    if (!ports) { free(names); return -1; }
     size_t count = 0;
     for (char *s = names; *s; s += strlen(s) + 1) {
         int n = port_number(s);
         if (n) ports[count++] = n;
     }
     qsort(ports, count, sizeof(int), compare_ports);
-    for (size_t i = 0; i < count; i++) printf("COM%d\n", ports[i]);
-    free(ports);
     free(names);
+    *result = ports;
+    return (int)count;
+}
+
+static int list_ports(void)
+{
+    int *ports;
+    int count = enumerate_ports(&ports);
+    if (count < 0) return 1;
+    for (int i = 0; i < count; i++) printf("COM%d\n", ports[i]);
+    free(ports);
     return 0;
+}
+
+enum target { TCP_CLIENT = -1, PICK_ANY = -2, PICK_SERIAL = -3, CANCEL = -4, REFRESH = -5 };
+enum menu_key { UP = 256, DOWN, HOME_KEY, END_KEY };
+
+static int consume_key(KEY_EVENT_RECORD *key)
+{
+    key->wRepeatCount--;
+    switch (key->wVirtualKeyCode) {
+    case VK_UP: return UP;
+    case VK_DOWN: return DOWN;
+    case VK_HOME: return HOME_KEY;
+    case VK_END: return END_KEY;
+    default: return (unsigned char)key->uChar.AsciiChar;
+    }
+}
+
+static int menu_key(void)
+{
+    // Windows may combine repeated keystrokes (e.g. the zeros in 5000).
+    static KEY_EVENT_RECORD key;
+    while (!key.wRepeatCount) {
+        INPUT_RECORD event;
+        DWORD read;
+        if (!ReadConsoleInputA(GetStdHandle(STD_INPUT_HANDLE), &event, 1, &read) || !read)
+            return EOF;
+        if (event.EventType == KEY_EVENT && event.Event.KeyEvent.bKeyDown)
+            key = event.Event.KeyEvent;
+    }
+    return consume_key(&key);
+}
+
+// Read a single field without leaving a newline in the serial input stream.
+static bool prompt_endpoint(bool bridge, int (*read_key)(void))
+{
+    static char address[32];
+    char entry[272];
+    for (;;) {
+        fprintf(stderr, "%s", bridge ? "Local TCP port [5000]: " : "TCP host:port: ");
+        size_t n = 0;
+        bool overflow = false;
+        for (;;) {
+            int key = read_key();
+            if (key == 27 || key == 3 || key == EOF) {
+                fputc('\n', stderr);
+                return false;
+            }
+            if (key == '\r') break;
+            if (key == '\b' && n) {
+                n--;
+                fputs("\b \b", stderr);
+            } else if (key >= 32 && key <= 126) {
+                if (n == sizeof entry - 1) { overflow = true; continue; }
+                entry[n++] = (char)key;
+                fputc(key, stderr);
+            }
+        }
+        fputc('\n', stderr);
+        if (overflow) {
+            fputs("Address too long. Try again.\n", stderr);
+            continue;
+        }
+        entry[n] = 0;
+        if (bridge) {
+            if (set_service(n ? entry : "5000")) {
+                snprintf(address, sizeof address, "inet:127.0.0.1:%s", service);
+                option.socket = address;
+                return true;
+            }
+            fputs("Use a port from 1 to 65535.\n", stderr);
+        } else {
+            const char *host = !_strnicmp(entry, "tcp://", 6) ? entry + 6 : entry;
+            if (!strpbrk(host, " /\\") && endpoint(host)) return true;
+            fputs("Use host:port or [IPv6]:port.\n", stderr);
+        }
+    }
+}
+
+static int pick_from(const int *ports, int count, bool allow_client, int (*read_key)(void))
+{
+    // Direct connections first, then the TCP client and loopback bridges.
+    int bridge_start = count + (allow_client ? 1 : 0);
+    int total = bridge_start + (option.socket ? 0 : count);
+    int selected = 0;
+    for (;;) {
+        int first = min(max(selected - 4, 0), max(total - 9, 0));
+        int end = min(first + 9, total);
+        fprintf(stderr, "wio  |  %s\n", count ? "Select a connection" : "No COM ports detected");
+        for (int i = first; i < end; i++) {
+            fputs(i == selected ? "\x1b[7m > " : "   ", stderr);
+            if (i < count)
+                fprintf(stderr, "COM%d  %s", ports[i], option.socket ? "TCP bridge" : "Serial");
+            else if (i < bridge_start)
+                fputs("Connect to TCP host", stderr);
+            else
+                fprintf(stderr, "Share COM%d over TCP (localhost)", ports[i - bridge_start]);
+            fputs(i == selected ? "\x1b[0m\n" : "\n", stderr);
+        }
+        fputs("Up/Down  Enter select  R refresh  Esc quit\n", stderr);
+        int key = read_key();
+        if (key == 27 || key == 3 || key == EOF) return CANCEL;
+        if (key == 'r' || key == 'R') return REFRESH;
+        if (key == '\r' && total) {
+            if (selected < count) return ports[selected];
+            bool bridge = selected >= bridge_start;
+            if (prompt_endpoint(bridge, read_key))
+                return bridge ? ports[selected - bridge_start] : TCP_CLIENT;
+            continue;
+        }
+        if (total) {
+            if (key == UP) selected = (selected + total - 1) % total;
+            if (key == DOWN) selected = (selected + 1) % total;
+            if (key == HOME_KEY) selected = 0;
+            if (key == END_KEY) selected = total - 1;
+        }
+        fprintf(stderr, "\x1b[%dA\r\x1b[J", end - first + 2);
+    }
+}
+
+static int pick_target(bool allow_client)
+{
+    HANDLE display = GetStdHandle(STD_ERROR_HANDLE);
+    DWORD mode, input_mode;
+    if (!GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &input_mode) ||
+        !GetConsoleMode(display, &mode) ||
+        !SetConsoleMode(display, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+        return 0;
+
+    int choice;
+    do {
+        int *ports;
+        int count = enumerate_ports(&ports);
+        if (count < 0) { choice = 0; break; }
+        choice = pick_from(ports, count, allow_client, menu_key);
+        free(ports);
+    } while (choice == REFRESH);
+    SetConsoleMode(display, mode);
+    return choice;
 }
 
 static int parse_args(int argc, char **argv)
@@ -215,7 +364,7 @@ static int parse_args(int argc, char **argv)
             if (port) return 0;
             if (!_strnicmp(arg, "tcp://", 6)) {
                 if (!endpoint(arg + 6)) return 0;
-                port = -1;
+                port = TCP_CLIENT;
             } else if (!(port = port_number(arg))) return 0;
             continue;
         }
@@ -260,6 +409,7 @@ static int parse_args(int argc, char **argv)
             }
         }
     }
+    if (!port) return serial_settings ? PICK_SERIAL : PICK_ANY;
     return port < 0 && serial_settings ? 0 : port;
 }
 
@@ -510,6 +660,8 @@ static int run(int n)
 int main(int argc, char **argv)
 {
     int n = parse_args(argc, argv);
+    if (n == PICK_ANY || n == PICK_SERIAL) n = pick_target(n == PICK_ANY);
+    if (n == CANCEL) return 0;
     if (!n) {
         fprintf(stderr, "Expected one COM port or tcp://host:port and valid options. See wio --help.\n");
         return 2;

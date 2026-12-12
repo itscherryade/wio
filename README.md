@@ -1,113 +1,88 @@
 # wio
 
-A serial terminal for **Windows x64**. Read boot logs, talk to a device over USB or RS-232, or share a serial console over TCP from PowerShell.
+Native Windows x64 serial terminal for embedded Linux bring-up. Follow a target from the first bootloader output through kernel initialization to a login prompt, or share a lab UART with up to eight TCP clients.
 
 **[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio.exe)
 
 Windows x64 · [0.1.0 Preview 2](https://github.com/itscherryade/wio/releases/tag/v0.1.0-preview.2) · [SHA-256 checksums](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/SHA256SUMS.txt)
 
-## Install
+The unsigned installer adds `wio` to your user PATH. Restart the terminal after installation. For standalone use, run `.\wio.exe` from the download directory.
 
-1. Click **Download the Windows installer** above. Open your Downloads folder and double-click `wio-setup-x64.exe`. This preview is unsigned, so Windows may show a warning.
-2. Follow the prompts. Setup adds `wio` to your user PATH without requiring administrator access.
-3. Close your terminal windows. Open **PowerShell** from the Start menu, type `wio --version` and press **Enter**. You should see a line starting with `wio`.
+## Select a connection
 
-**Using the portable version?** Open PowerShell in the folder containing `wio.exe` and use `.\wio.exe` instead of `wio` in the examples below.
+Run `wio` without a target to open the interactive picker. Use **↑/↓** to navigate, **Enter** to select, **R** to rescan after hot-plugging an adapter and **Esc** to cancel.
 
-## Your first connection
+| Selection | Result |
+| --- | --- |
+| `COM3  Serial` | Open the selected UART. Run `wio -b 1500000` to preset a different baud rate. |
+| `Connect to TCP host` | Enter `labhost:5000` or `[::1]:5000`. No local COM port is required. |
+| `Share COM3 over TCP (localhost)` | Enter a port or accept `5000` to listen on `127.0.0.1`. |
 
-### 1. Find your device
+Serial options limit the picker to COM connections. Explicit targets bypass it. For scripts and redirected stdin, supply a COM name or TCP URI.
 
-Windows gives each serial port a name like `COM3`. Run this command in PowerShell before plugging in your USB serial adapter, then run it again after you plug it in.
+The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml?query=branch%3Amain) after Preview 2. For Preview 2, use the commands below.
+
+## Bring up a board
+
+Open the debug UART before resetting the target to catch early boot output. For a three-wire console, use TX, RX and ground with a USB–UART adapter matched to the board’s I/O voltage. Check the board schematic before connecting DTR or RTS. **wio asserts both by default**, which can reset a target or change its boot mode.
 
 ```powershell
 wio --list
-```
-
-For example, if you saw only `COM1` before and now see the list below, your adapter is `COM3`.
-
-```text
-COM1
-COM3
-```
-
-Use your own port name in place of `COM3` from here on.
-
-### 2. Open the port
-
-Check your device manual for the **baud rate** (connection speed). If it says **115200, 8N1**, use the defaults. Opening the port can reset some boards.
-
-```powershell
 wio COM3
 ```
 
-You should see this message from wio.
+Defaults are **115200 8N1**, no flow control, local echo off and automatic reconnect. Use **Ctrl-T** then **q** to exit.
 
-```text
-Connected to COM3 at 115200 baud
-```
-
-This means Windows opened the port. The device may still be silent, especially if it only sends messages during startup.
-
-### 3. Read or send a message
-
-While wio is connected, **what you type goes to the device**. If you’re watching boot messages, just leave the window open. If the device has a command prompt, follow its manual.
-
-For example, a board that supports a `help` command might show this after you type `help` and press **Enter**.
-
-```text
-board> help
-Available commands: help, status, version
-board>
-```
-
-The prompt and reply come from the board. Other devices have different commands. To see **wio’s own help** at any time, press **Ctrl-T**, release it, then press **?**.
-
-### 4. Return to PowerShell
-
-Press **Ctrl-T**, release it, then press lowercase **q**. Once the PowerShell prompt returns, you can run another `wio` command.
-
-## Match your device settings
-
-In **8N1**, the first number means 8 data bits, **N** means no parity, and the last number means 1 stop bit. wio defaults to 115200 baud, 8N1, no flow control and automatic reconnection. Only specify what changes.
-
-| If the manual says… | Run in PowerShell |
+| Target configuration | PowerShell |
 | --- | --- |
-| 115200, 8N1 | `wio COM3` |
-| 9600, 8N1 | `wio COM3 -b 9600` |
-| 9600, 7E1 (even parity) | `wio COM3 -b 9600 -d 7 -p even` |
-| 19200, 8N2 (two stop bits) | `wio COM3 -b 19200 -s 2` |
-| 115200, 8N1, RTS/CTS | `wio COM3 -f hard` |
+| 1.5 Mbaud debug UART, adapter support required | `wio COM3 -b 1500000` |
+| 921600 baud with RTS/CTS | `wio COM3 -b 921600 -f hard` |
+| 9600 baud, 7E1 | `wio COM3 -b 9600 -d 7 -p even` |
+| One connection attempt, exit on disconnect | `wio COM3 -n` |
 
-For a single connection attempt, use `wio COM3 -n`. To see all available options, run `wio --help`.
+### Trace the U-Boot to Linux handoff
 
-### While connected
+If U-Boot is readable but output stops at `Starting kernel ...`, check which UART Linux selects before assuming the kernel hung.
 
-Press **Ctrl-T**, release it, then press the key below.
+1. Interrupt autoboot at the U-Boot prompt and inspect the environment with `printenv baudrate stdout stderr bootargs`. A boot script may construct the final command line later.
+2. Check the kernel’s [serial console configuration](https://docs.kernel.org/admin-guide/serial-console.html). For example, `console=ttyS0,115200n8` selects the target’s `ttyS0` at 115200 8N1. The Windows adapter can still be `COM3`. Verify the target UART name and built-in console driver for your SoC.
+3. If the board is reachable over SSH, compare the running kernel’s command line with its registered consoles.
+
+```sh
+cat /proc/cmdline
+cat /proc/consoles
+```
+
+If kernel messages reach the UART but no login prompt appears, check the userspace getty. On a systemd target using `ttyS0`, run `systemctl status serial-getty@ttyS0.service`.
+
+## Session controls
+
+Press **Ctrl-T**, then the command key. The serial line controls run on the Windows host that owns the COM port.
 
 | Key | Action |
 | --- | --- |
-| `?` | Show session shortcuts |
-| `e` | Toggle local echo without reconnecting |
-| `m` | Show modem signal states on a direct COM connection |
-| **Ctrl-T** | Send a literal Ctrl-T to the device |
-| `q` | Quit and return to PowerShell |
+| `?` / `q` | Show shortcuts / exit |
+| `e` | Toggle local echo |
+| `b` | Send a 250 ms BREAK |
+| `d` / `r` | Toggle DTR / RTS. Hardware flow control reserves RTS. |
+| `m` | Report CTS, DSR, DCD and RI |
+| **Ctrl-T** | Send a literal Ctrl-T to the target |
 
-## Share one serial port
+## Share a lab UART over TCP
 
-Windows lets one program open a COM port at a time. The wio bridge shares that connection with **up to eight TCP clients**. Everyone sees the same device output. Take turns typing so commands don’t overlap.
+One wio process holds the exclusive COM handle. Every client sees the same serial output and can write to the same console. Coordinate input, especially during autoboot. A second client joins the existing session, including any authenticated shell.
 
 ```mermaid
 graph LR
-    device(["RS-232 device"])
+    device(["Target UART"])
     subgraph host["Windows host"]
-        port["COM3"]
+        port["USB–UART<br/>COM3"]
         bridge["wio bridge<br/>TCP port 5000"]
         port <--> bridge
     end
     subgraph clients["Up to 8 TCP clients"]
-        one["PowerShell A"]
-        two["PowerShell B"]
+        one["Local console"]
+        two["Remote console"]
         more["More clients"]
     end
     device <--> port
@@ -126,43 +101,36 @@ graph LR
     linkStyle default stroke:#66849b,stroke-width:2px
 ```
 
-Close any direct session first. Start the bridge in one PowerShell window and leave it open.
+**Local sharing.** Start the bridge in one PowerShell session and connect from another.
 
 ```powershell
-wio COM3 --socket inet:127.0.0.1:5000
-```
+# Host
+wio COM3 -S inet:127.0.0.1:5000
 
-Run this in each additional window on the same computer.
-
-```powershell
+# Client
 wio tcp://127.0.0.1:5000
 ```
 
-<details>
-<summary>Connect from another computer</summary>
+**Lab network.** Bind to a specific host interface and restrict access with the firewall. Raw TCP has **no authentication or encryption**. The short form `inet:5000` listens on all IPv4 interfaces.
 
-**Raw TCP has no authentication or encryption.** Anyone who can reach the listener can control the device. Use a trusted network and restrict access with your firewall.
+```powershell
+# Windows host with the USB–UART adapter
+wio COM3 -b 1500000 -S inet:192.168.1.100:5000
 
-Replace `192.168.1.100` with the host’s local IP address in both commands.
+# Remote workstation
+wio tcp://192.168.1.100:5000
+```
 
-| Computer | Command |
-| --- | --- |
-| Host with the serial adapter | `wio COM3 -S inet:192.168.1.100:5000` |
-| Remote client | `wio tcp://192.168.1.100:5000` |
-
-Set baud rate and other serial options on the host. Closing the bridge disconnects all clients.
-
-</details>
+Configure baud rate, framing and flow control on the host. The bridge forwards raw bytes without RFC 2217 negotiation. Closing the host session disconnects all clients.
 
 ## Troubleshooting
 
-| Problem | What to try |
+| Symptom | Check |
 | --- | --- |
-| PowerShell can’t find wio | Close all terminal windows and reopen PowerShell. Run `Get-Command wio` to check the installed path. |
-| No ports listed | Check **Device Manager → Ports (COM & LPT)**, the driver and the USB data cable. |
-| Port busy | Close other serial monitors. Press **Ctrl-C** to stop waiting. |
-| Garbled text | Match the device’s baud rate, data bits and parity. |
-| Missing or doubled keystrokes | Press **Ctrl-T** then **e** to toggle local echo. |
+| COM port busy | Close competing serial monitors. Use `-n` to surface an open failure immediately. |
+| No output after reset | Verify UART selection, common ground, crossed TX/RX and adapter voltage. |
+| Corruption begins at a boot stage boundary | Compare the bootloader and kernel baud rates. Reconnect with the speed used by the next stage. |
+| RX works but commands never reach the target | Check the adapter TX path and whether RTS/CTS was enabled on a three-wire link. |
 
 ---
 
