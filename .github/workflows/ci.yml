@@ -44,6 +44,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           bash -e .github/workflows/codeql-buildscript.sh
+          python3 tests/upstream.py build/src/tio
           cmake -S . -B unix
           cmake --build unix --parallel 4
       - uses: github/codeql-action/analyze@v4

@@ -2582,7 +2582,7 @@ int tty_connect(void)
     struct stat device;
     if (!realpath(device_name, resolved))
         goto error_open;
-    if (strncmp(resolved, "/dev/", 5) || stat(resolved, &device) || !S_ISCHR(device.st_mode))
+    if (strncmp(resolved, "/dev/", 5))
     {
         tio_error_printf_silent("Expected a character device under /dev");
         goto error_open;
@@ -2595,7 +2595,7 @@ int tty_connect(void)
     }
 
     /* Make sure device is of tty type */
-    if (!isatty(device_fd))
+    if (fstat(device_fd, &device) || !S_ISCHR(device.st_mode) || !isatty(device_fd))
     {
         tio_error_printf("Not a tty device");
         exit(EXIT_FAILURE);;
