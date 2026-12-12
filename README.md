@@ -20,7 +20,7 @@ Run `wio` without a target to open the interactive picker. Use **↑/↓** to na
 
 Serial options limit the picker to COM connections. Explicit targets bypass it. For scripts and redirected stdin, supply a COM name or TCP URI.
 
-The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml?query=branch%3Amain) after Preview 2. Preview 2 uses plaintext TCP. Use it for local serial only. Build both ends from the current source for encrypted sharing.
+The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml?query=branch%3Amain) after Preview 2. Preview 2 uses plaintext TCP. Use it for local serial only. Build both ends from current source for encrypted sharing. The Windows build downloads and verifies Mbed TLS on first use.
 
 ## Bring up a board
 
