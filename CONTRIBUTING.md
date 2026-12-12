@@ -18,10 +18,10 @@ Run `.\package.ps1` from a Git checkout to build and test the committed HEAD. Th
 
 Run `.\build.ps1 -Analyze -Test` to scan the native Windows sources with MSVC. GitHub Actions runs this on pull requests, pushes to main and weekly. Project warnings fail the build. Download the `wio-msvc-analysis` SARIF artifact from the workflow run within 14 days.
 
-CodeQL checks both the Windows and upstream Linux builds on public repositories. For a private repository with GitHub Code Security enabled, set the Actions variable `CODE_SECURITY_ENABLED` to `true` to run it too.
+CodeQL scans the Windows, POSIX and upstream Linux builds. The required package check verifies every native test, scanner job and distribution checksum. Publishing uses the same verified artifact.
 
-## Publish a Windows build
+## Publish a release
 
-The repository owner opens [Windows packages](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml) and selects **Run workflow** on main. Leave the tag blank for test artifacts only. For a release, enter an unused tag such as `v0.2.0-preview.1` for a prerelease or `v0.1.0` for a stable release.
+The repository owner opens [CI and release](https://github.com/itscherryade/wio/actions/workflows/ci.yml) and selects **Run workflow** on main. Leave the tag blank for test artifacts only. For a release, enter an unused tag such as `v0.2.0-preview.1` for a prerelease or `v0.1.0` for a stable release.
 
 Check the revision, installer tests and hashes. Select **Review deployments** for **release-approval** to authorize publication. The job refuses to publish if main moved during review. Run it again on the new revision in that case.

@@ -1,9 +1,11 @@
-name: Windows packages
+name: CI and release
 on:
   push:
     branches: [main]
-    tags: ['v*']
+
   pull_request:
+  schedule:
+    - cron: '20 4 * * 1'
   workflow_dispatch:
     inputs:
       tag:
@@ -15,7 +17,60 @@ permissions:
   contents: read
 
 jobs:
-  package:
+  codeql:
+    name: CodeQL (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-22.04]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: cpp
+          build-mode: manual
+          queries: security-and-quality
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\build.ps1
+      - if: runner.os == 'Linux'
+        run: |
+          bash -e .github/workflows/codeql-buildscript.sh
+          cmake -S . -B unix
+          cmake --build unix --parallel 4
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:cpp/os:${{ matrix.os }}
+
+  analyze:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Analyze, build and test wio
+        shell: pwsh
+        run: .\build.ps1 -Analyze -Test
+      - name: Save MSVC analysis report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wio-msvc-analysis
+          path: build/analysis.sarif
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    needs: analyze
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -45,6 +100,9 @@ jobs:
         shell: pwsh
         run: |
           ./installer/prepare-release.ps1 -Artifact build -Revision $env:GITHUB_SHA -OutputDirectory build/release
+      - name: Test PowerShell installation and upgrade
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/install.ps1 build/release/wio.exe
       - uses: actions/upload-artifact@v4
         with:
           name: wio-windows-x64
@@ -78,6 +136,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 4
           python3 tests/posix.py build/wio
+          bash tests/install.sh build/wio
           mkdir release
           cp build/wio "release/$ASSET"
           cd release
@@ -89,14 +148,17 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  publish:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.tag != '' && github.actor == github.repository_owner
-    needs: [package, unix]
-    environment: release-approval
+  # Required on main. A failed or skipped dependency must fail this check.
+  package:
+    if: always()
+    needs: [analyze, codeql, windows, unix]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 10
     steps:
+      - name: Require all builds, tests and scans
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: jq -e 'length == 4 and all(. == "success")' <<< "$RESULTS"
       - uses: actions/download-artifact@v5
         with:
           name: wio-windows-x64
@@ -111,6 +173,34 @@ jobs:
           pattern: wio-macos-*
           path: release
           merge-multiple: true
+      - name: Verify all five distributions
+        working-directory: release
+        run: |
+          set -euo pipefail
+          for file in wio-{linux,macos}-{arm64,x86_64}; do
+            cat "$file.sha256" >> SHA256SUMS.txt
+            rm "$file.sha256"
+          done
+          sha256sum --strict -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.tag != '' && github.actor == github.repository_owner
+    needs: package
+    environment: release-approval
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: verified-release
+          path: release
       - name: Verify and publish the approved revision
         working-directory: release
         env:
@@ -119,10 +209,6 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]] || exit 1
-          for file in wio-{linux,macos}-{arm64,x86_64}; do
-            cat "$file.sha256" >> SHA256SUMS.txt
-            rm "$file.sha256"
-          done
           sha256sum --strict -c SHA256SUMS.txt
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || exit 1
           # Atomic creation fails if another release already owns this tag.

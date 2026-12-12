@@ -1,6 +1,6 @@
 # wio
 
-Serial terminal for Windows, Linux and macOS for embedded Linux bring-up. Follow a target from the first bootloader output through kernel initialization to a login prompt, or share a lab UART with up to eight TCP clients.
+Bring up embedded Linux boards from Windows, Linux or macOS. Follow a target from the first bootloader output through kernel initialization to a login prompt, or share a lab UART with up to eight TCP clients.
 
 **[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio.exe)
 
@@ -65,7 +65,7 @@ Run `wio` without a target to open the interactive picker. Use **↑/↓** to na
 
 Serial options limit the picker to COM connections. Explicit targets bypass it. For scripts and redirected stdin, supply a COM name or TCP URI.
 
-The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml?query=branch%3Amain) after Preview 2. Preview 2 uses plaintext TCP. Use it for local serial only. Build both ends from current source for encrypted sharing. The Windows build downloads and verifies Mbed TLS on first use.
+The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/ci.yml?query=branch%3Amain) after Preview 2. Preview 2 uses plaintext TCP. Use it for local serial only. Build both ends from current source for encrypted sharing. The Windows build downloads and verifies Mbed TLS on first use.
 
 ## Bring up a board
 
