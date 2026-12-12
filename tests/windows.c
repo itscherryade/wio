@@ -85,15 +85,30 @@ static void bridge(const char *spec)
     assert(!getsockname(listener, (struct sockaddr *)&addr, &len));
     HANDLE capture, serial;
     assert(CreatePipe(&capture, &serial, NULL, 0));
-    SOCKET clients[2];
-    for (int i = 0; i < 2; i++) {
+    SOCKET clients[MAX_PEERS];
+    for (int i = 0; i < MAX_PEERS; i++) {
         clients[i] = socket(family, SOCK_STREAM, IPPROTO_TCP);
         assert(!connect(clients[i], (struct sockaddr *)&addr, len));
         assert(bridge_io(serial, NULL, 0));
         assert(peer_count == i + 1);
     }
+    // A saturated bridge closes the extra connection without evicting a peer.
+    SOCKET extra = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    assert(!connect(extra, (struct sockaddr *)&addr, len));
+    assert(bridge_io(serial, NULL, 0));
+    char probe;
+    assert(recv(extra, &probe, 1, 0) == 0);
+    assert(peer_count == MAX_PEERS);
+    closesocket(extra);
+
+    closesocket(clients[0]);
+    while (peer_count == MAX_PEERS) assert(bridge_io(serial, NULL, 0));
+    clients[0] = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    assert(!connect(clients[0], (struct sockaddr *)&addr, len));
+    assert(bridge_io(serial, NULL, 0) && peer_count == MAX_PEERS);
+
     assert(bridge_io(serial, message, sizeof message));
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < MAX_PEERS; i++) {
         char bytes[sizeof message];
         assert(recv(clients[i], bytes, sizeof bytes, MSG_WAITALL) == sizeof bytes);
         assert(!memcmp(bytes, message, sizeof bytes));
@@ -105,8 +120,8 @@ static void bridge(const char *spec)
         }
         assert(ReadFile(capture, bytes, sizeof bytes, &available, NULL));
         assert(available == sizeof bytes && !memcmp(bytes, message, sizeof bytes));
-        closesocket(clients[i]);
     }
+    for (int i = 0; i < MAX_PEERS; i++) closesocket(clients[i]);
     stop_bridge();
     CloseHandle(capture);
     CloseHandle(serial);

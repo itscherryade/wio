@@ -61,12 +61,56 @@ Expect `Connected to COM12 at 115200 baud`. You may see boot messages. A quiet d
 
 ## Serial over TCP
 
-To share a device only on this computer, run these commands in separate terminals.
+### Can two terminals open the same RS-232 device?
+
+RS-232 connects two physical endpoints. Windows gives one process exclusive access to the COM port. If one terminal is running `wio COM3`, another direct open of COM3 fails or waits for the port to become available. Separate COM ports can run independent sessions.
+
+For several viewers, let one wio process own COM3. It copies the device's output to every connected client. All writers share one input stream and one device state.
+
+```mermaid
+flowchart LR
+    device["RS-232 device"] <-->|"One cable"| port["COM3"]
+    port <-->|"Exclusive access"| host["wio bridge"]
+    host <-->|"TCP"| first["Terminal A"]
+    host <-->|"TCP"| second["Terminal B"]
+    host <-->|"TCP"| more["Terminals C through H"]
+```
+
+### Share a console on this computer
+
+Close any direct session first. In one PowerShell window run
 
 ```powershell
 wio COM3 --socket inet:127.0.0.1:5000
-wio tcp://127.0.0.1:5000
 ```
+
+Leave that window open. In each additional PowerShell window run
+
+```powershell
+wio -n tcp://127.0.0.1:5000
+```
+
+Only local clients can reach this listener. Each sees the same device output. The ninth connection is closed until a client leaves and a new connection is made. Use Ctrl-T then q to leave one client. Quitting the bridge disconnects everyone.
+
+**Choose one person to type.** Every client can write. Commands can interleave and the device may echo a command to every viewer. A login, prompt or reset affects the shared device. All viewers share the same device login.
+
+### Connect with upstream tio on Linux
+
+In an interactive Linux terminal with `socat` and `tio` installed, create a private pseudo-terminal on each client. Replace the host address with the address of a reachable bridge. Use a separate temporary directory for each session.
+
+```sh
+session=$(mktemp -d)
+socat "PTY,link=$session/serial,raw,echo=0,wait-slave" TCP:192.168.1.100:5000 &
+bridge=$!
+while [ ! -e "$session/serial" ] && kill -0 "$bridge" 2>/dev/null; do sleep 0.1; done
+tio -n "$session/serial"
+wait "$bridge"
+rmdir "$session"
+```
+
+The pseudo-terminal adapts raw bytes for tio. Configure the physical baud rate and control lines at the Windows host. Use a trusted connection because this transport has no authentication or encryption.
+
+### Share across a trusted network
 
 To connect across a trusted network, run the first command on the computer with the serial adapter. Replace the example address in the second command with that computer's address.
 
