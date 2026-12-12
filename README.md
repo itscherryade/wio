@@ -1,6 +1,6 @@
 # wio
 
-Native Windows x64 serial terminal for embedded Linux bring-up. Follow a target from the first bootloader output through kernel initialization to a login prompt, or share a lab UART with up to eight TCP clients.
+Bring up embedded Linux boards from Windows, Linux or macOS. Follow a target from the first bootloader output through kernel initialization to a login prompt, or share a lab UART with up to eight TCP clients.
 
 **[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio.exe)
 
@@ -8,7 +8,52 @@ Windows x64 · [0.1.0 Preview 2](https://github.com/itscherryade/wio/releases/ta
 
 The unsigned installer adds `wio` to your user PATH. Restart the terminal after installation. For standalone use, run `.\wio.exe` from the download directory.
 
-## Select a connection
+## Install from the shell
+
+These commands select the latest **stable** release. Only Preview 2 for Windows is published so far. Until the first stable release, use the Windows links above or build from source.
+
+**PowerShell on Windows x64**
+
+```powershell
+irm https://raw.githubusercontent.com/itscherryade/wio/main/install.ps1 | iex
+```
+
+**Bash on Linux or macOS**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | bash
+```
+
+Review [install.ps1](install.ps1) or [install.sh](install.sh) before executing remote code. Each script verifies the release SHA-256 checksum before installing under `%LOCALAPPDATA%\wio\bin` or `~/.local/bin`. The checksum and binary share a release and are unsigned. Set `WIO_VERSION` to a published tag to pin a version. Rerun to upgrade. For Bash, PATH is added to `.bash_profile` on macOS or `.bashrc` on Linux when needed. Zsh uses `.zshrc`. Restart your shell and check `wio --version` and `wio --list`.
+
+## Linux and macOS
+
+GitHub Actions tests Linux and macOS on x86-64 and ARM64 using a pseudo-terminal and two encrypted clients.
+
+Build from a checkout with CMake 3.22+, a C compiler and Python 3. The build fetches the pinned Mbed TLS source.
+
+```bash
+cmake -S . -B build/unix -DCMAKE_BUILD_TYPE=Release
+cmake --build build/unix --parallel
+cmake --install build/unix --prefix "$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+
+wio --list
+wio /dev/ttyUSB0                        # Linux
+wio /dev/cu.usbserial-1234 -b 921600   # macOS
+wio /dev/ttyACM0 -S inet:127.0.0.1:5000
+```
+
+Run `wio` to select a numbered device or enter a path or TCP URI. The host creates `~/.wio/bridge.key` on first share. Transfer the 32-byte key privately to each client. Use an absolute path to an owner-only regular key file. Serial aliases must resolve to TTY devices under `/dev/`.
+
+```bash
+chmod 600 "$HOME/lab.key"
+WIO_KEY_FILE="$HOME/lab.key" wio tcp://192.168.1.100:5000
+```
+
+Use **Ctrl-T** then **q** to quit, **e** for echo, **b** for a local serial break or **Ctrl-T** for a literal prefix. Linux accepts standard termios speeds including 1500000. macOS depends on driver support for custom speeds and lacks mark and space parity.
+
+## Select a connection on Windows
 
 Run `wio` without a target to open the interactive picker. Use **↑/↓** to navigate, **Enter** to select, **R** to rescan after hot-plugging an adapter and **Esc** to cancel.
 
@@ -20,7 +65,7 @@ Run `wio` without a target to open the interactive picker. Use **↑/↓** to na
 
 Serial options limit the picker to COM connections. Explicit targets bypass it. For scripts and redirected stdin, supply a COM name or TCP URI.
 
-The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml?query=branch%3Amain) after Preview 2. Preview 2 uses plaintext TCP. Use it for local serial only. Build both ends from current source for encrypted sharing. The Windows build downloads and verifies Mbed TLS on first use.
+The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/ci.yml?query=branch%3Amain) after Preview 2. Preview 2 uses plaintext TCP. Use it for local serial only. Build both ends from current source for encrypted sharing. The Windows build downloads and verifies Mbed TLS on first use.
 
 ## Bring up a board
 
@@ -85,7 +130,7 @@ One wio process holds the exclusive COM handle. Every client sees the same seria
 ```mermaid
 graph LR
     device(["Target UART"])
-    subgraph host["Windows host"]
+    subgraph host["Serial host"]
         port["USB–UART<br/>COM3"]
         bridge["wio bridge<br/>TLS port 5000"]
         port <--> bridge
@@ -113,7 +158,7 @@ graph LR
 
 ### Session status
 
-On interactive Windows consoles, the bottom row shows the number of authenticated TCP clients. The host is excluded from the count. When a different session writes to the UART, the row highlights the writer for two seconds.
+On interactive terminals, the bottom row shows the number of authenticated TCP clients. The host is excluded from the count. When a different session writes to the UART, the row highlights the writer for two seconds.
 
 ```text
  TCP 3/8  |  Client #2 sending  |  TLS 1.3  |  Client #1  |  Ctrl-T ?

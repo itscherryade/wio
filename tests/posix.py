@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+import os
+import select
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def expect(fd, token):
+    data = b""
+    deadline = time.monotonic() + 6
+    while token not in data:
+        assert select.select([fd], [], [], max(0, deadline - time.monotonic()))[0], data
+        chunk = os.read(fd, 4096)
+        assert chunk, (token, data)
+        data += chunk
+
+
+with tempfile.TemporaryDirectory() as home:
+    os.environ["HOME"] = home
+    os.environ.pop("WIO_KEY_FILE", None)
+    children = []
+
+    def start(*args):
+        child = subprocess.Popen([sys.argv[1], "-n", *args], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+        children.append(child)
+        return child
+
+    master, slave = os.openpty()
+    path = os.ttyname(slave)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        address = "127.0.0.1:%d" % sock.getsockname()[1]
+    try:
+        host = start(path, "-S", "inet:" + address)
+        expect(host.stderr.fileno(), b"Connected")
+        key = home + "/.wio/bridge.key"
+        assert os.stat(key).st_mode & 0o777 == 0o600
+        target = "tcp://" + address
+        a = start(target)
+        expect(a.stderr.fileno(), b"1/8")
+        b = start(target)
+        expect(b.stderr.fileno(), b"2/8")
+        expect(a.stderr.fileno(), b"2/8")
+        data = bytes(range(256))
+        os.write(master, data)
+        for proc in children:
+            expect(proc.stdout.fileno(), data)
+        a.stdin.write(data)
+        expect(master, data)
+        expect(b.stderr.fileno(), b"Client #1 sending")
+        assert start(key).wait(timeout=5) == 2
+        os.environ["WIO_KEY_FILE"] = home + "/link"
+        os.symlink(key, home + "/link")
+        assert start(target).wait(timeout=5) == 2
+        os.environ["WIO_KEY_FILE"] = key
+        os.chmod(key, 0o644)
+        assert start(target).wait(timeout=5) != 0
+        os.chmod(key, 0o600)
+        with open(key, "wb") as f:
+            f.write(os.urandom(32))
+        assert start(target).wait(timeout=10) != 0
+        b.terminate()
+        expect(a.stderr.fileno(), b"1/8")
+        print("Serial, TLS, key checks, membership and writer alerts passed")
+    finally:
+        for child in children:
+            child.terminate()
+            child.wait(timeout=5)
+        os.close(slave)
+        os.close(master)

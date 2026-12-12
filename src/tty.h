@@ -1,3 +1,4 @@
+/* Modified for shared wio options, 2026-12-12. */
 /* Modified for wio on 2026-12-11 to share serial settings with Win32. */
 /*
  * tio - a serial device I/O tool
@@ -23,7 +24,7 @@
 #pragma once
 
 #include <stdbool.h>
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(WIO_POSIX)
 #include <glib.h>
 #endif
 
@@ -86,6 +87,6 @@ void tty_input_thread_create(void);
 void tty_input_thread_wait_ready(void);
 void tty_line_set(int fd, tty_line_config_t line_config[]);
 void tty_search(void);
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(WIO_POSIX)
 GList *tty_search_for_serial_devices(void);
 #endif

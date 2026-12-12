@@ -1,0 +1,220 @@
+name: CI and release
+on:
+  push:
+    branches: [main]
+
+  pull_request:
+  schedule:
+    - cron: '20 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional release tag (vX.Y.Z or vX.Y.Z-preview.N). Leave empty for artifacts only.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-22.04]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: cpp
+          build-mode: manual
+          queries: security-and-quality
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\build.ps1
+      - if: runner.os == 'Linux'
+        run: |
+          bash -e .github/workflows/codeql-buildscript.sh
+          cmake -S . -B unix
+          cmake --build unix --parallel 4
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:cpp/os:${{ matrix.os }}
+
+  analyze:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Analyze, build and test wio
+        shell: pwsh
+        run: .\build.ps1 -Analyze -Test
+      - name: Save MSVC analysis report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wio-msvc-analysis
+          path: build/analysis.sarif
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    needs: analyze
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test both distribution formats
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --version=6.4.3 --yes --no-progress
+            if ($LASTEXITCODE) { throw 'Cannot install Inno Setup' }
+          }
+          .\package.ps1 -Installer
+      - name: Verify install, upgrade, command discovery and removal
+        shell: pwsh
+        run: .\installer\test.ps1
+      - name: Record SHA-256 checksums
+        shell: pwsh
+        run: |
+          $lines = Get-FileHash build/wio-setup-x64.exe,build/wio-x64-*.zip | ForEach-Object {
+            "$($_.Hash)  $(Split-Path $_.Path -Leaf)"
+          }
+          $lines | Set-Content build/SHA256SUMS.txt -Encoding ascii
+          $lines | ForEach-Object { "    $_" } | Add-Content $env:GITHUB_STEP_SUMMARY
+      - name: Verify binaries and prepare distribution files
+        shell: pwsh
+        run: |
+          ./installer/prepare-release.ps1 -Artifact build -Revision $env:GITHUB_SHA -OutputDirectory build/release
+      - name: Test PowerShell installation and upgrade
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/install.ps1 build/release/wio.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wio-windows-x64
+          path: build/release/
+          if-no-files-found: error
+          retention-days: 30
+
+  unix:
+    name: Package ${{ matrix.asset }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, asset: wio-linux-x86_64, arch: x86_64}
+          - {os: ubuntu-24.04-arm, asset: wio-linux-arm64, arch: aarch64}
+          - {os: macos-15, asset: wio-macos-arm64, arch: arm64}
+          - {os: macos-15-intel, asset: wio-macos-x86_64, arch: x86_64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test the serial host and TLS clients
+        env:
+          ASSET: ${{ matrix.asset }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 4
+          python3 tests/posix.py build/wio
+          bash tests/install.sh build/wio
+          mkdir release
+          cp build/wio "release/$ASSET"
+          cd release
+          shasum -a 256 "$ASSET" > "$ASSET.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+
+  # Required on main. A failed or skipped dependency must fail this check.
+  package:
+    if: always()
+    needs: [analyze, codeql, windows, unix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require all builds, tests and scans
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: jq -e 'length == 4 and all(. == "success")' <<< "$RESULTS"
+      - uses: actions/download-artifact@v5
+        with:
+          name: wio-windows-x64
+          path: release
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: wio-linux-*
+          path: release
+          merge-multiple: true
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: wio-macos-*
+          path: release
+          merge-multiple: true
+      - name: Verify all five distributions
+        working-directory: release
+        run: |
+          set -euo pipefail
+          for file in wio-{linux,macos}-{arm64,x86_64}; do
+            cat "$file.sha256" >> SHA256SUMS.txt
+            rm "$file.sha256"
+          done
+          sha256sum --strict -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.tag != '' && github.actor == github.repository_owner
+    needs: package
+    environment: release-approval
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: verified-release
+          path: release
+      - name: Verify and publish the approved revision
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]] || exit 1
+          sha256sum --strict -c SHA256SUMS.txt
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || exit 1
+          # Atomic creation fails if another release already owns this tag.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
+          flags=()
+          if [[ "$TAG" == *-preview.* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" ./* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "wio $TAG for Windows, Linux and macOS" --generate-notes "${flags[@]}" \
+            --notes "Download wio-setup-x64.exe or the portable ZIP for Windows. Linux and macOS users can select the binary for their architecture. These binaries are unsigned. Check SHA256SUMS.txt before installing. Full matching source is in source.zip."

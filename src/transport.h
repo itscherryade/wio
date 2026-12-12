@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#ifdef _WIN32
 #include <bcrypt.h>
+#endif
 #include <mbedtls/ssl.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
@@ -26,6 +28,7 @@ static mbedtls_entropy_context entropy;
 static mbedtls_ctr_drbg_context random_source;
 static mbedtls_ssl_config server_config, client_config;
 
+#ifdef _WIN32
 // Only the host may create the default key. Never replace a shared key implicitly.
 static bool load_key(bool host, unsigned char *key)
 {
@@ -63,6 +66,8 @@ static bool load_key(bool host, unsigned char *key)
     CloseHandle(file);
     return ok;
 }
+
+#endif
 
 static bool configure_tls(mbedtls_ssl_config *cfg, int role, const unsigned char *key)
 {
@@ -128,7 +133,11 @@ static struct channel *open_channel(SOCKET sock, const mbedtls_ssl_config *cfg)
     c->socket = sock;
     c->deadline = GetTickCount64() + HANDSHAKE_MS;
     mbedtls_ssl_init(&c->ssl);
+#ifdef _WIN32
     u_long nonblocking = 1;
+#else
+    int nonblocking = 1;
+#endif
     if (ioctlsocket(sock, FIONBIO, &nonblocking) || mbedtls_ssl_setup(&c->ssl, cfg)) {
         close_channel(c);
         return NULL;

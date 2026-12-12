@@ -8,22 +8,32 @@ struct session_view {
 
 static struct session_view view;
 static HANDLE display_handle;
+#ifdef _WIN32
 static DWORD display_mode;
+#endif
 static int rows, columns;
 static bool redraw;
 
 static void display_write(const char *text)
 {
+#ifdef _WIN32
     DWORD wrote;
     WriteConsoleA(display_handle, text, (DWORD)strlen(text), &wrote, NULL);
+#else
+    fputs(text, stderr);
+#endif
 }
 
 static void status_end(void)
 {
     if (display_handle) {
         display_write("\x1b" "7\033[r\033[9999;1H\033[2K\x1b" "8");
+#ifdef _WIN32
         SetConsoleMode(display_handle, display_mode);
         display_handle = NULL;
+#else
+        display_handle = 0;
+#endif
     }
     rows = columns = 0;
     view = (struct session_view){0};
@@ -31,12 +41,16 @@ static void status_end(void)
 
 static void status_begin(void)
 {
+#ifdef _WIN32
     HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
     DWORD mode;
     if (!GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &mode) ||
         !GetConsoleMode(h, &display_mode) ||
         !SetConsoleMode(h, display_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return;
     display_handle = h;
+#else
+    display_handle = isatty(1) && isatty(2);
+#endif
     redraw = true;
 }
 
@@ -47,17 +61,27 @@ static void status_draw(void)
         redraw = true;
     }
     if (!display_handle) return;
+#ifdef _WIN32
     CONSOLE_SCREEN_BUFFER_INFO info;
     if (!GetConsoleScreenBufferInfo(display_handle, &info)) return;
     int height = info.srWindow.Bottom - info.srWindow.Top + 1;
     int width = info.srWindow.Right - info.srWindow.Left + 1;
+#else
+    struct winsize ws;
+    if (ioctl(2, TIOCGWINSZ, &ws)) return;
+    int height = ws.ws_row, width = ws.ws_col;
+#endif
     if (height < 3 || width < 12) return;
-    char line[256], label[96], activity[48];
+    char line[256], label[128], activity[48];
     if (height != rows || width != columns) {
         rows = height;
         columns = width;
+#ifdef _WIN32
         if (info.dwCursorPosition.Y >= info.srWindow.Bottom - 1)
             display_write("\r\n\r\n\033[1A");
+#else
+        if (!rows) display_write("\r\n\r\n\033[1A");
+#endif
         snprintf(line, sizeof line, "\x1b" "7\033[1;%dr\x1b" "8", rows - 1);
         display_write(line);
         redraw = true;

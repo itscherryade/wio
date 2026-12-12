@@ -4,7 +4,7 @@
 
 Use [Report a vulnerability](https://github.com/itscherryade/wio/security/advisories/new) while signed in to GitHub. If the form is unavailable, open a public issue requesting a private contact channel. Keep technical details out of the public issue.
 
-Include the affected commit (see the installed REVISION file), Windows version, how you installed wio, a minimal reproduction using test data, expected behavior and impact. Remove credentials, device identifiers, private addresses and unrelated serial traffic. Coordinate disclosure with the maintainers before publishing details.
+Include the affected commit (see the installed REVISION file), operating system and version, how you installed wio, a minimal reproduction using test data, expected behavior and impact. Remove credentials, device identifiers, private addresses and unrelated serial traffic. Coordinate disclosure with the maintainers before publishing details.
 
 ## Supported builds
 
@@ -19,6 +19,6 @@ Security fixes target the latest main branch. Development builds and older snaps
 
 ## Review a pull request
 
-All changes to main require a pull request, passing Windows analysis and packaging checks, and resolved discussions. Direct pushes, force pushes and deletion are blocked for administrators too.
+All changes to main require a pull request, passing CodeQL, MSVC analysis and cross-platform packaging checks, and resolved discussions. Direct pushes, force pushes and deletion are blocked for administrators too.
 
 Anyone can leave a review. Only users with write access can merge. Currently @itscherryade is the sole maintainer. A separate approving review is not required, so the maintainer can merge their own pull requests. Release publication has its own approval step.
