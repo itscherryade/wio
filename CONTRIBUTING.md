@@ -29,3 +29,5 @@ Check the revision, installer tests and hashes. Select **Review deployments** fo
 ## Upstream compatibility
 
 The Meson target retains the original command set, device selection and hex output. Use `Ctrl-T ?` for the command list. Includes resolve within the configuration directory, TTY paths under `/dev/` and serial logs use regular files owned by the current user with mode 0600. Native wio builds use the Windows or CMake entry point instead.
+
+In Meson profiles, `exclude-devices`, `exclude-drivers` and `exclude-tids` are independent filters. Use `rs-485-config` for line settings. Enabling timestamps preserves the inherited format unless the profile specifies `timestamp-format`.

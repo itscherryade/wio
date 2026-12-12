@@ -26,9 +26,12 @@ with tempfile.TemporaryDirectory() as home:
 
     keyboard, terminal = os.openpty()
     master, slave = os.openpty()
+    config.write_text("[default]\ntimestamp = true\ntimestamp-format = iso8601\n"
+                      "[lab]\ntimestamp = true\ndevice = " + os.ttyname(slave) + "\n"
+                      "exclude-drivers = unused\nexclude-tids = unused\n")
     log = Path(home) / "serial.log"
     proc = subprocess.Popen([sys.argv[1], "-n", "-L", "--log-file", str(log),
-                             os.ttyname(slave)], stdin=terminal,
+                             "lab"], stdin=terminal,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         deadline = time.monotonic() + 5
@@ -41,6 +44,7 @@ with tempfile.TemporaryDirectory() as home:
             time.sleep(0.05)
         assert log.stat().st_mode & 0o777 == 0o600
         assert b"boot test" in log.read_bytes()
+        assert b"T" in log.read_bytes().split(b"boot test")[0], log.read_bytes()
     finally:
         proc.terminate()
         proc.wait(timeout=5)
