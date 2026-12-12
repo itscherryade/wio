@@ -3,6 +3,8 @@
 #ifdef _WIN32
 #define MBEDTLS_CONFIG_FILE "wio_tls_config.h"
 #include <bcrypt.h>
+#include <shlobj.h>
+#pragma comment(lib, "shell32.lib")
 #endif
 #include <mbedtls/ssl.h>
 #include <mbedtls/ctr_drbg.h>
@@ -33,15 +35,18 @@ static mbedtls_ssl_config server_config, client_config;
 // Only the host may create the default key. Never replace a shared key implicitly.
 static bool load_key(bool host, unsigned char *key)
 {
-    static wchar_t path[32768];
+    static wchar_t path[32768], full[32768];
     DWORD n = GetEnvironmentVariableW(L"WIO_KEY_FILE", path, _countof(path));
     if (n >= _countof(path)) return false;
     if (!n) {
-        n = GetEnvironmentVariableW(L"LOCALAPPDATA", path, _countof(path));
-        if (!n || n + 32 >= _countof(path)) return false;
+        if (SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, path) != S_OK)
+            return false;
         if (wcscat_s(path, _countof(path), L"\\wio")) return false;
         if (host && !CreateDirectoryW(path, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
             return false;
+        DWORD attr = GetFileAttributesW(path);
+        if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY) ||
+            (attr & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
         if (wcscat_s(path, _countof(path), L"\\bridge.key")) return false;
         if (host) {
             HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_NEW,
@@ -57,12 +62,19 @@ static bool load_key(bool host, unsigned char *key)
             if (GetLastError() != ERROR_FILE_EXISTS) return false;
         }
     }
-    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL,
-                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (path[1] != L':' || (path[2] != L'\\' && path[2] != L'/') || wcschr(path + 2, L':'))
+        return false;
+    n = GetFullPathNameW(path, _countof(full), full, NULL);
+    if (!n || n >= _countof(full)) return false;
+    HANDLE file = CreateFileW(full, GENERIC_READ, FILE_SHARE_READ, NULL,
+                              OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
     if (file == INVALID_HANDLE_VALUE) return false;
     DWORD got;
     LARGE_INTEGER size;
-    bool ok = GetFileSizeEx(file, &size) && size.QuadPart == KEY_BYTES &&
+    BY_HANDLE_FILE_INFORMATION info;
+    bool ok = GetFileType(file) == FILE_TYPE_DISK && GetFileInformationByHandle(file, &info) &&
+              !(info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) &&
+              GetFileSizeEx(file, &size) && size.QuadPart == KEY_BYTES &&
               ReadFile(file, key, KEY_BYTES, &got, NULL) && got == KEY_BYTES;
     CloseHandle(file);
     return ok;
