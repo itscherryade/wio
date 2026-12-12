@@ -2,14 +2,17 @@
 
 A serial terminal for **Windows x64**. Read boot logs, talk to a device over USB or RS-232, or share a serial console over TCP from PowerShell.
 
+**[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio.exe)
+
+Windows x64 · [0.1.0 Preview 2](https://github.com/itscherryade/wio/releases/tag/v0.1.0-preview.2) · [SHA-256 checksums](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/SHA256SUMS.txt)
+
 ## Install
 
-1. Download **wio-setup-x64.exe** and **SHA256SUMS.txt** from [GitHub Releases](https://github.com/itscherryade/wio/releases). If no release is listed, sign in to GitHub and extract the **wio-windows-x64** artifact from a successful [main build](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml?query=branch%3Amain).
-2. The installer is unsigned. Compare the output of `Get-FileHash .\wio-setup-x64.exe` with the installer’s SHA-256 entry.
-3. Run the installer. It adds `wio` to your user PATH without requiring administrator access.
-4. Restart your terminal and run `wio --version`.
+1. Click **Download the Windows installer** above. Open your Downloads folder and double-click `wio-setup-x64.exe`. This preview is unsigned, so Windows may show a warning.
+2. Follow the prompts. Setup adds `wio` to your user PATH without requiring administrator access.
+3. Close your terminal windows. Open **PowerShell** from the Start menu, type `wio --version` and press **Enter**. You should see a line starting with `wio`.
 
-**Prefer a portable copy?** Extract the Windows ZIP and use `.\wio.exe` from that folder.
+**Using the portable version?** Open PowerShell in the folder containing `wio.exe` and use `.\wio.exe` instead of `wio` in the examples below.
 
 ## Connect to a device
 
