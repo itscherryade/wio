@@ -143,7 +143,7 @@ static void usage(void)
          "  -s --stopbits 1|2      1\n"
          "  -p --parity none|odd|even|mark|space\n"
          "  -f --flow none|hard|soft\n"
-         "  -S --socket inet:PORT | inet6:PORT   share COM on all interfaces (raw, unauthenticated)\n"
+         "  -S --socket inet:PORT | inet6:PORT   share COM on all interfaces (TLS 1.3)\n"
          "              inet:127.0.0.1:PORT     restrict to local clients\n"
          "  -n --no-reconnect     exit on disconnect\n"
          "  -e --local-echo       echo keyboard input\n"
