@@ -52,9 +52,46 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  unix:
+    name: Package ${{ matrix.asset }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, asset: wio-linux-x86_64, arch: x86_64}
+          - {os: ubuntu-24.04-arm, asset: wio-linux-arm64, arch: aarch64}
+          - {os: macos-15, asset: wio-macos-arm64, arch: arm64}
+          - {os: macos-15-intel, asset: wio-macos-x86_64, arch: x86_64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test the serial host and TLS clients
+        env:
+          ASSET: ${{ matrix.asset }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 4
+          python3 tests/posix.py build/wio
+          mkdir release
+          cp build/wio "release/$ASSET"
+          cd release
+          shasum -a 256 "$ASSET" > "$ASSET.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+
   publish:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.tag != '' && github.actor == github.repository_owner
-    needs: package
+    needs: [package, unix]
     environment: release-approval
     runs-on: ubuntu-latest
     permissions:
@@ -64,6 +101,16 @@ jobs:
         with:
           name: wio-windows-x64
           path: release
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: wio-linux-*
+          path: release
+          merge-multiple: true
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: wio-macos-*
+          path: release
+          merge-multiple: true
       - name: Verify and publish the approved revision
         working-directory: release
         env:
@@ -72,6 +119,10 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]] || exit 1
+          for file in wio-{linux,macos}-{arm64,x86_64}; do
+            cat "$file.sha256" >> SHA256SUMS.txt
+            rm "$file.sha256"
+          done
           sha256sum --strict -c SHA256SUMS.txt
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || exit 1
           # Atomic creation fails if another release already owns this tag.
@@ -79,5 +130,5 @@ jobs:
           flags=()
           if [[ "$TAG" == *-preview.* ]]; then flags+=(--prerelease); fi
           gh release create "$TAG" ./* --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "wio $TAG for Windows x64" --generate-notes "${flags[@]}" \
-            --notes "Download wio-setup-x64.exe or the portable ZIP. These binaries are unsigned. Check SHA256SUMS.txt before installing. Full matching source is in source.zip."
+            --title "wio $TAG for Windows, Linux and macOS" --generate-notes "${flags[@]}" \
+            --notes "Download wio-setup-x64.exe or the portable ZIP for Windows. Linux and macOS users can select the binary for their architecture. These binaries are unsigned. Check SHA256SUMS.txt before installing. Full matching source is in source.zip."

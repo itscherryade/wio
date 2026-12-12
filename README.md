@@ -10,6 +10,8 @@ The unsigned installer adds `wio` to your user PATH. Restart the terminal after 
 
 ## Linux and macOS
 
+GitHub Actions tests Linux and macOS on x86-64 and ARM64 using a pseudo-terminal and two encrypted clients.
+
 Build from a checkout with CMake 3.22+, a C compiler and Python 3. The build fetches the pinned Mbed TLS source.
 
 ```bash
