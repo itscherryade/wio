@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #ifdef _WIN32
+#define MBEDTLS_CONFIG_FILE "wio_tls_config.h"
 #include <bcrypt.h>
 #endif
 #include <mbedtls/ssl.h>
@@ -79,8 +80,6 @@ static bool configure_tls(mbedtls_ssl_config *cfg, int role, const unsigned char
     mbedtls_ssl_conf_min_tls_version(cfg, MBEDTLS_SSL_VERSION_TLS1_3);
     mbedtls_ssl_conf_max_tls_version(cfg, MBEDTLS_SSL_VERSION_TLS1_3);
     mbedtls_ssl_conf_tls13_key_exchange_modes(cfg, MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_EPHEMERAL);
-    if (role == MBEDTLS_SSL_IS_SERVER) mbedtls_ssl_conf_new_session_tickets(cfg, 0);
-    else mbedtls_ssl_conf_session_tickets(cfg, MBEDTLS_SSL_SESSION_TICKETS_DISABLED);
     return mbedtls_ssl_conf_psk(cfg, key, KEY_BYTES, identity, sizeof identity - 1) == 0;
 }
 

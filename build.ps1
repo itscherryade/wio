@@ -9,7 +9,7 @@ try {
     & "$PSScriptRoot\tls-build.ps1" $vs
     $lib = 'build\mbedtls-3.6.8-static'
     $libraries = "$lib\library\mbedtls.lib $lib\library\mbedx509.lib $lib\library\mbedcrypto.lib $lib\3rdparty\everest\everest.lib $lib\3rdparty\p256-m\p256m.lib bcrypt.lib"
-    $flags = '/nologo /std:c11 /W4 /WX /O2 /MT /D_CRT_SECURE_NO_WARNINGS /external:Ibuild\mbedtls-3.6.8\include /external:W0 /Fobuild\'
+    $flags = '/nologo /std:c11 /Isrc /W4 /WX /O2 /MT /D_CRT_SECURE_NO_WARNINGS /external:Ibuild\mbedtls-3.6.8\include /external:W0 /Fobuild\'
     $compile = "cl $flags $libraries src\options.c src\windows.c /Fewio.exe"
     if ($Analyze) {
         # Exclude SDK headers while retaining diagnostics for all project headers.

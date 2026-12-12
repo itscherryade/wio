@@ -15,7 +15,9 @@ if (!(Test-Path $archive)) {
 }
 if ((Get-FileHash $archive).Hash -ne $sha) { throw 'Unexpected Mbed TLS source checksum' }
 $binary = "build/$name-static"
-if (!(Test-Path "$binary/complete")) {
+$config = (Resolve-Path src/wio_tls_config.h).Path.Replace('\', '/')
+$configHash = (Get-FileHash $config).Hash
+if (!(Test-Path "$binary/complete") -or (Get-Content "$binary/complete" -Raw) -ne $configHash) {
     Write-Host "Extracting $name"
     if ($env:GITHUB_ACTIONS -eq 'true') {
         python -m tarfile -e $archive build
@@ -25,7 +27,7 @@ if (!(Test-Path "$binary/complete")) {
     if ($LASTEXITCODE) { throw 'Cannot unpack Mbed TLS' }
     Write-Host "Compiling $name"
     $setup = Join-Path $VisualStudio 'VC\Auxiliary\Build\vcvars64.bat'
-    & cmd.exe /d /c "call `"$setup`" >nul && cmake -S build/$name -B $binary -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTING=OFF -DENABLE_PROGRAMS=OFF -DMSVC_STATIC_RUNTIME=ON -DMBEDTLS_FATAL_WARNINGS=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build $binary --parallel 4"
+    & cmd.exe /d /c "call `"$setup`" >nul && cmake -S build/$name -B $binary -G Ninja -DMBEDTLS_CONFIG_FILE=`"$config`" -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTING=OFF -DENABLE_PROGRAMS=OFF -DMSVC_STATIC_RUNTIME=ON -DMBEDTLS_FATAL_WARNINGS=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build $binary --parallel 4"
     if ($LASTEXITCODE) { throw 'Mbed TLS build failed. Install the Visual Studio CMake tools.' }
-    New-Item "$binary/complete" -ItemType File | Out-Null
+    Set-Content "$binary/complete" -NoNewline -Value $configHash
 }

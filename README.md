@@ -30,7 +30,7 @@ Review [install.ps1](install.ps1) or [install.sh](install.sh) before executing r
 
 GitHub Actions tests Linux and macOS on x86-64 and ARM64 using a pseudo-terminal and two encrypted clients.
 
-Build from a checkout with CMake 3.22+, a C compiler and Python 3. The build fetches the pinned Mbed TLS source.
+Build from a checkout with CMake 3.22+, a C compiler and Python 3. The build fetches the pinned Mbed TLS source. All platforms use a TLS 1.3-only configuration with AES-128-GCM.
 
 ```bash
 cmake -S . -B build/unix -DCMAKE_BUILD_TYPE=Release
