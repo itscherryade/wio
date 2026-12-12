@@ -10,8 +10,8 @@ You'll install wio, find your device and open a console. You need x64 Windows, P
 
 ### 1. Install wio
 
-1. Open [Windows packages](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml). Choose a successful **main** run. Sign in to GitHub with repository access if prompted.
-2. Under **Artifacts**, download **wio-windows-x64** and extract the ZIP. These are development builds. The installer is unsigned. Use a trusted run and check the SHA-256 digest against the run summary before installing.
+1. Open [GitHub Releases](https://github.com/itscherryade/wio/releases). Pick a version and download **wio-setup-x64.exe** and **SHA256SUMS.txt** from its assets. Preview builds are for testing.
+2. The installer is unsigned. In your downloads folder run `Get-FileHash .\wio-setup-x64.exe -Algorithm SHA256`. Compare the complete hash with the installer line in SHA256SUMS.txt. If they differ, stop and download the files again.
 3. Run `wio-setup-x64.exe`. Setup installs for your account in `%LOCALAPPDATA%\Programs\wio` and adds that folder to your user PATH. No administrator access is needed.
 4. Close all Windows Terminal windows and open a new PowerShell window. From any directory run
 
@@ -44,8 +44,8 @@ Expect `Connected to COM12 at 115200 baud`. You may see boot messages. A quiet d
 
 ## Install, update or remove wio
 
-- **Verify a download.** From the extracted folder, run `Get-FileHash .\wio-setup-x64.exe -Algorithm SHA256` and compare the entire hash with the workflow summary.
-- **Use a portable copy.** Extract the inner `wio-x64-*.zip` and run `.\wio.exe --version` from its folder. This leaves PATH unchanged.
+- **Verify a download.** From your downloads folder, run `Get-FileHash .\wio-setup-x64.exe -Algorithm SHA256` and compare the entire hash with the checksum file.
+- **Use a portable copy.** Download and extract the `wio-x64-*.zip` and run `.\wio.exe --version` from its folder. This leaves PATH unchanged.
 - **Update.** Close running wio sessions and run the newer installer. Reopen your terminal.
 - **Uninstall.** In Windows Settings, open **Apps → Installed apps**, find **wio** and select **Uninstall**. Setup removes the PATH entry it added. Reopen your terminal.
 
@@ -186,3 +186,9 @@ Run `.\build.ps1 -Analyze -Test` to scan the native Windows sources with MSVC. G
 CodeQL checks both the Windows and upstream Linux builds on public repositories. For a private repository with GitHub Code Security enabled, set the Actions variable `CODE_SECURITY_ENABLED` to `true` to run it too.
 
 For private reporting, supported builds and safe network use, see the [security policy](SECURITY.md).
+
+## Publish a Windows build
+
+The repository owner opens [Windows packages](https://github.com/itscherryade/wio/actions/workflows/windows-package.yml) and selects **Run workflow** on main. Leave the tag blank for test artifacts only. For a release, enter an unused tag such as `v0.1.0-preview.2` for a prerelease or `v0.1.0` for a stable release.
+
+Check the revision, installer tests and hashes. Select **Review deployments** for **release-approval** to authorize publication. The job refuses to publish if main moved during review. Run it again on the new revision in that case.

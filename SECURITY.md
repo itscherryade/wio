@@ -8,7 +8,7 @@ Include the affected commit (see the installed REVISION file), Windows version, 
 
 ## Supported builds
 
-Security fixes target the latest main branch. Development builds and older snapshots have no separate maintenance track. This project does not currently provide signed releases. For development builds, use a successful main run from this repository and compare the installer hash against the run summary. A checksum alone cannot establish publisher identity.
+Security fixes target the latest main branch. Development builds and older snapshots have no separate maintenance track. This project does not currently provide signed releases. For published builds, use GitHub Releases and compare the hashes with SHA256SUMS.txt. For development builds, use a successful main run from this repository and compare the installer hash against the run summary. A checksum alone cannot establish publisher identity.
 
 ## Use wio safely
 

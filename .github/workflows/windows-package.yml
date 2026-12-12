@@ -5,6 +5,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional release tag (vX.Y.Z or vX.Y.Z-preview.N). Leave empty for artifacts only.
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -36,12 +41,43 @@ jobs:
           }
           $lines | Set-Content build/SHA256SUMS.txt -Encoding ascii
           $lines | ForEach-Object { "    $_" } | Add-Content $env:GITHUB_STEP_SUMMARY
+      - name: Verify binaries and prepare distribution files
+        shell: pwsh
+        run: |
+          ./installer/prepare-release.ps1 -Artifact build -Revision $env:GITHUB_SHA -OutputDirectory build/release
       - uses: actions/upload-artifact@v4
         with:
           name: wio-windows-x64
-          path: |
-            build/wio-setup-x64.exe
-            build/wio-x64-*.zip
-            build/SHA256SUMS.txt
+          path: build/release/
           if-no-files-found: error
           retention-days: 30
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.tag != '' && github.actor == github.repository_owner
+    needs: package
+    environment: release-approval
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: wio-windows-x64
+          path: release
+      - name: Verify and publish the approved revision
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]] || exit 1
+          sha256sum --strict -c SHA256SUMS.txt
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || exit 1
+          # Atomic creation fails if another release already owns this tag.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
+          flags=()
+          if [[ "$TAG" == *-preview.* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" ./* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "wio $TAG for Windows x64" --generate-notes "${flags[@]}" \
+            --notes "Download wio-setup-x64.exe or the portable ZIP. These binaries are unsigned. Check SHA256SUMS.txt before installing. Full matching source is in source.zip."
