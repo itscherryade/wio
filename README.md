@@ -44,7 +44,7 @@ wio /dev/cu.usbserial-1234 -b 921600   # macOS
 wio /dev/ttyACM0 -S inet:127.0.0.1:5000
 ```
 
-Run `wio` to select a numbered device or enter a path or TCP URI. The host creates `~/.wio/bridge.key` on first share. Transfer the 32-byte key privately to each client. Use an absolute path to an owner-only regular key file. Serial aliases must resolve to character devices under `/dev/`.
+Run `wio` to select a numbered device or enter a path or TCP URI. The host creates `~/.wio/bridge.key` on first share. Transfer the 32-byte key privately to each client. Use an absolute path to an owner-only regular key file. Serial aliases must resolve to TTY devices under `/dev/`.
 
 ```bash
 chmod 600 "$HOME/lab.key"
