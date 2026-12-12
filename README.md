@@ -1,6 +1,6 @@
 # wio
 
-Native Windows x64 serial terminal for embedded Linux bring-up. Follow a target from the first bootloader output through kernel initialization to a login prompt, or share a lab UART with up to eight TCP clients.
+Serial terminal for Windows, Linux and macOS for embedded Linux bring-up. Follow a target from the first bootloader output through kernel initialization to a login prompt, or share a lab UART with up to eight TCP clients.
 
 **[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio.exe)
 
@@ -8,7 +8,32 @@ Windows x64 · [0.1.0 Preview 2](https://github.com/itscherryade/wio/releases/ta
 
 The unsigned installer adds `wio` to your user PATH. Restart the terminal after installation. For standalone use, run `.\wio.exe` from the download directory.
 
-## Select a connection
+## Linux and macOS
+
+Build from a checkout with CMake 3.22+, a C compiler and Python 3. The build fetches the pinned Mbed TLS source.
+
+```bash
+cmake -S . -B build/unix -DCMAKE_BUILD_TYPE=Release
+cmake --build build/unix --parallel
+cmake --install build/unix --prefix "$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+
+wio --list
+wio /dev/ttyUSB0                        # Linux
+wio /dev/cu.usbserial-1234 -b 921600   # macOS
+wio /dev/ttyACM0 -S inet:127.0.0.1:5000
+```
+
+Run `wio` to select a numbered device or enter a path or TCP URI. The host creates `~/.wio/bridge.key` on first share. Transfer the 32-byte key privately to each client. Keep the key file owner-only.
+
+```bash
+chmod 600 "$HOME/lab.key"
+WIO_KEY_FILE="$HOME/lab.key" wio tcp://192.168.1.100:5000
+```
+
+Use **Ctrl-T** then **q** to quit, **e** for echo, **b** for a local serial break or **Ctrl-T** for a literal prefix. Linux accepts standard termios speeds including 1500000. macOS depends on driver support for custom speeds and lacks mark and space parity.
+
+## Select a connection on Windows
 
 Run `wio` without a target to open the interactive picker. Use **↑/↓** to navigate, **Enter** to select, **R** to rescan after hot-plugging an adapter and **Esc** to cancel.
 
@@ -85,7 +110,7 @@ One wio process holds the exclusive COM handle. Every client sees the same seria
 ```mermaid
 graph LR
     device(["Target UART"])
-    subgraph host["Windows host"]
+    subgraph host["Serial host"]
         port["USB–UART<br/>COM3"]
         bridge["wio bridge<br/>TLS port 5000"]
         port <--> bridge
@@ -113,7 +138,7 @@ graph LR
 
 ### Session status
 
-On interactive Windows consoles, the bottom row shows the number of authenticated TCP clients. The host is excluded from the count. When a different session writes to the UART, the row highlights the writer for two seconds.
+On interactive terminals, the bottom row shows the number of authenticated TCP clients. The host is excluded from the count. When a different session writes to the UART, the row highlights the writer for two seconds.
 
 ```text
  TCP 3/8  |  Client #2 sending  |  TLS 1.3  |  Client #1  |  Ctrl-T ?

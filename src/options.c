@@ -1,3 +1,4 @@
+/* Modified for shared wio options, 2026-12-12. */
 /* Modified for wio on 2026-12-11 to share serial settings with Win32. */
 /*
  * tio - a serial device I/O tool
@@ -23,7 +24,7 @@
 #define _GNU_SOURCE // To access vasprintf
 
 #include <assert.h>
-#ifdef _WIN32
+#if defined(_WIN32) || defined(WIO_POSIX)
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -137,7 +138,7 @@ struct option_t option =
     .map_o_ign_cr = false,
 };
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(WIO_POSIX)
 void option_print_help(char *argv[])
 {
     UNUSED(argv);
@@ -329,7 +330,7 @@ const char *option_parity_to_string(parity_t parity)
     }
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(WIO_POSIX)
 void option_parse_color(const char *arg, int *color)
 {
     int value;

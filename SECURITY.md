@@ -4,7 +4,7 @@
 
 Use [Report a vulnerability](https://github.com/itscherryade/wio/security/advisories/new) while signed in to GitHub. If the form is unavailable, open a public issue requesting a private contact channel. Keep technical details out of the public issue.
 
-Include the affected commit (see the installed REVISION file), Windows version, how you installed wio, a minimal reproduction using test data, expected behavior and impact. Remove credentials, device identifiers, private addresses and unrelated serial traffic. Coordinate disclosure with the maintainers before publishing details.
+Include the affected commit (see the installed REVISION file), operating system and version, how you installed wio, a minimal reproduction using test data, expected behavior and impact. Remove credentials, device identifiers, private addresses and unrelated serial traffic. Coordinate disclosure with the maintainers before publishing details.
 
 ## Supported builds
 
