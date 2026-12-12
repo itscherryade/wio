@@ -63,7 +63,7 @@ Run `wio` without a target to open the interactive picker. Use **↑/↓** to na
 | `Connect to TCP host` | Enter `labhost:5000` or `[::1]:5000`. No local COM port is required. |
 | `Share COM3 over TCP (localhost)` | Enter a port or accept `5000` to listen on `127.0.0.1`. |
 
-Serial options limit the picker to COM connections. Explicit targets bypass it. For scripts and redirected stdin, supply a COM name or TCP URI.
+Serial options limit the picker to COM connections. Explicit targets bypass it. Both `-b 115200` and `--baudrate=115200` are accepted on Windows. For scripts and redirected stdin, supply a COM name or TCP URI.
 
 The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/ci.yml?query=branch%3Amain) after Preview 2. Preview 2 uses plaintext TCP. Use it for local serial only. Build both ends from current source for encrypted sharing. The Windows build downloads and verifies Mbed TLS on first use.
 

@@ -17,6 +17,9 @@ $child = [Diagnostics.Process]::Start($noTarget)
 if (!$child.WaitForExit(3000)) { $child.Kill(); throw 'Picker blocked redirected input' }
 if ($child.ExitCode -ne 2) { throw 'Expected an explicit target for redirected input' }
 if ((& $exe --version) -notmatch '^wio ') { throw 'Missing version' }
+foreach ($argsLine in @(@("-b", "115200", "--version"), @("--baudrate=115200", "--version"))) {
+    if ((& $exe @argsLine) -notmatch "^wio ") { throw "Option parsing failed" }
+}
 & $exe --list
 if ($LASTEXITCODE) { throw 'Enumeration failed' }
 foreach ($case in 'tcp://localhost:0','tcp://[::1]:65536','tcp://host:123 -b 9600','tcp://host:123 -S inet:123','COM1 -S inet:65536','COM0','--invalid COM3','-b 0 COM2','COM2 --parity=bad','-f invalid COM3','COM2 COM3') {
