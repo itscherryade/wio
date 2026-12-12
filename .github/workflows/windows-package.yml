@@ -1,0 +1,47 @@
+name: Windows packages
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test both distribution formats
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --version=6.4.3 --yes --no-progress
+            if ($LASTEXITCODE) { throw 'Cannot install Inno Setup' }
+          }
+          .\package.ps1 -Installer
+      - name: Verify install, upgrade, command discovery and removal
+        shell: pwsh
+        run: .\installer\test.ps1
+      - name: Record SHA-256 checksums
+        shell: pwsh
+        run: |
+          $lines = Get-FileHash build/wio-setup-x64.exe,build/wio-x64-*.zip | ForEach-Object {
+            "$($_.Hash)  $(Split-Path $_.Path -Leaf)"
+          }
+          $lines | Set-Content build/SHA256SUMS.txt -Encoding ascii
+          $lines | ForEach-Object { "    $_" } | Add-Content $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wio-windows-x64
+          path: |
+            build/wio-setup-x64.exe
+            build/wio-x64-*.zip
+            build/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#define main wio_main
+#include "../src/windows.c"
+#undef main
+#include <assert.h>
+
+static void settings(void)
+{
+    DCB d = {0};
+    configure(&d);
+    assert(d.BaudRate == 115200 && d.ByteSize == 8 && d.StopBits == ONESTOPBIT);
+    assert(d.Parity == NOPARITY && !d.fParity && !d.fOutxCtsFlow && !d.fInX && !d.fOutX);
+    assert(!option.local_echo && !option.no_reconnect);
+    assert(port_number("COM1") == 1 && port_number("com12:") == 12);
+    assert(port_number("\\\\?\\COM1024") == 1024);
+    assert(!port_number("COM0") && !port_number("COM3.txt") && !port_number("COM4294967296"));
+
+    char *args[] = {"wio", "-enb9600", "\\\\.\\COM23", "--parity=even", "-d", "7",
+                    "--stopbits", "2", "-f", "hard"};
+    assert(parse_args((int)_countof(args), args) == 23);
+    configure(&d);
+    assert(d.BaudRate == 9600 && d.ByteSize == 7 && d.StopBits == TWOSTOPBITS);
+    assert(d.fParity && d.Parity == EVENPARITY && option.no_reconnect && option.local_echo);
+    assert(d.fOutxCtsFlow && d.fRtsControl == RTS_CONTROL_HANDSHAKE);
+    option.flow = FLOW_SOFT;
+    configure(&d);
+    assert(!d.fOutxCtsFlow && d.fInX && d.fOutX && d.XonChar == 17 && d.XoffChar == 19);
+}
+
+// A duplex pipe stands in for a device. Bound the test if a read stalls.
+static const char message[] = "\0\xff\r\n\x14q";
+static DWORD WINAPI peer(void *handle)
+{
+    char data[sizeof message];
+    DWORD got;
+    assert(write_all(handle, message, sizeof message));
+    assert(ReadFile(handle, data, sizeof data, &got, NULL));
+    assert(got == sizeof message && !memcmp(data, message, got));
+    assert(WaitForSingleObject(consumed, 2000) == WAIT_OBJECT_0);
+    length = 0;
+    SetEvent(ready);
+    assert(write_all(handle, message, sizeof message));
+    return 0;
+}
+
+static void transfer(void)
+{
+    char name[128];
+    snprintf(name, sizeof name, "\\\\.\\pipe\\wio-test-%lu", GetCurrentProcessId());
+    HANDLE server = CreateNamedPipeA(name, PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE | PIPE_REJECT_REMOTE_CLIENTS,
+                                     1, 4096, 4096, 0, NULL);
+    assert(server != INVALID_HANDLE_VALUE);
+    HANDLE port = CreateFileA(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+    assert(port != INVALID_HANDLE_VALUE);
+    HANDLE capture;
+    assert(CreatePipe(&capture, &output, NULL, 0));
+    option.local_echo = false;
+    memcpy(keyboard, message, sizeof message);
+    length = sizeof message;
+    ready = CreateEvent(NULL, FALSE, TRUE, NULL);
+    consumed = CreateEvent(NULL, FALSE, FALSE, NULL);
+    HANDLE worker = CreateThread(NULL, 0, peer, server, 0, NULL);
+    assert(worker && session(port, INVALID_SOCKET) == DONE);
+    assert(WaitForSingleObject(worker, 2000) == WAIT_OBJECT_0);
+    char data[2 * sizeof message];
+    DWORD got;
+    assert(ReadFile(capture, data, sizeof data, &got, NULL));
+    assert(got == sizeof data && !memcmp(data, message, sizeof message));
+    assert(!memcmp(data + sizeof message, message, sizeof message));
+}
+
+static void bridge(const char *spec)
+{
+    assert(bridge_address(spec));
+    strcpy(service, "0"); // Let Windows allocate a loopback port.
+    assert(start_bridge());
+    struct sockaddr_storage addr;
+    int len = sizeof addr;
+    assert(!getsockname(listener, (struct sockaddr *)&addr, &len));
+    HANDLE capture, serial;
+    assert(CreatePipe(&capture, &serial, NULL, 0));
+    SOCKET clients[2];
+    for (int i = 0; i < 2; i++) {
+        clients[i] = socket(family, SOCK_STREAM, IPPROTO_TCP);
+        assert(!connect(clients[i], (struct sockaddr *)&addr, len));
+        assert(bridge_io(serial, NULL, 0));
+        assert(peer_count == i + 1);
+    }
+    assert(bridge_io(serial, message, sizeof message));
+    for (int i = 0; i < 2; i++) {
+        char bytes[sizeof message];
+        assert(recv(clients[i], bytes, sizeof bytes, MSG_WAITALL) == sizeof bytes);
+        assert(!memcmp(bytes, message, sizeof bytes));
+        assert(send_all(clients[i], message, sizeof message));
+        DWORD available = 0;
+        while (available < sizeof bytes) {
+            assert(bridge_io(serial, NULL, 0));
+            assert(PeekNamedPipe(capture, NULL, 0, NULL, &available, NULL));
+        }
+        assert(ReadFile(capture, bytes, sizeof bytes, &available, NULL));
+        assert(available == sizeof bytes && !memcmp(bytes, message, sizeof bytes));
+        closesocket(clients[i]);
+    }
+    stop_bridge();
+    CloseHandle(capture);
+    CloseHandle(serial);
+}
+
+int main(void)
+{
+    WSADATA wsa;
+    assert(!WSAStartup(MAKEWORD(2,2), &wsa));
+    assert(!bridge_address("inet:65536") && !bridge_address("inet6:0"));
+    assert(bridge_address("inet:5000") && !strcmp(bind_address, "0.0.0.0"));
+    bridge("inet:127.0.0.1:5000");
+    bridge("inet6:[::1]:5000");
+    WSACleanup();
+    puts("IPv4 and IPv6 multi-client bridge passed");
+    settings();
+    transfer();
+    puts("Settings and duplex binary transfer passed");
+    return 0;
+}

@@ -1,0 +1,17 @@
+name: Owner review
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions: {}
+concurrency:
+  group: owner-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  review:
+    name: Owner authorization
+    runs-on: ubuntu-latest
+    environment: owner-approval
+    steps:
+      - name: Record approval for this revision
+        run: echo "Approved $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
