@@ -6,86 +6,60 @@ For remote debugging, wio can share one USB-to-UART or RS-232 adapter over TCP w
 
 [Install wio](#install-from-the-shell) · [Open a serial port](#bring-up-a-board) · [Share a UART over TCP](#share-a-lab-uart-over-tcp) · [Command reference](docs/cli.md) · [Troubleshooting](#troubleshooting)
 
-**[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio.exe)
-
-Windows x64 · [Latest stable release](https://github.com/itscherryade/wio/releases/latest) · [SHA-256 checksums](https://github.com/itscherryade/wio/releases/latest/download/SHA256SUMS.txt)
-
-The unsigned installer adds `wio` to your user PATH. Restart the terminal after installation. For standalone use, run `.\wio.exe` from the download directory.
-
 ## Install from the shell
 
-**Linux and macOS** · Run one command on the serial host and each client.
+Install wio on the computer attached to the board and on any remote workstations. The scripts download the latest stable binary, verify its SHA-256 checksum and add wio to your user PATH.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | bash
-```
+### Windows x64
 
-The installer selects the prebuilt x86-64 or ARM64 binary for your OS. No compiler or administrator privileges are required.
+**[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio.exe)
 
-**PowerShell on Windows x64**
+Or install from PowerShell with one command.
 
 ```powershell
 irm https://raw.githubusercontent.com/itscherryade/wio/main/install.ps1 | iex
 ```
 
-Review [install.ps1](install.ps1) or [install.sh](install.sh) before executing remote code. Each script checks SHA-256 hashes before installing under `%LOCALAPPDATA%\wio\bin` or `~/.local/bin`. The checksum and binary share a release and are unsigned. Set `WIO_VERSION` to a published tag to pin a version. Rerun to upgrade. For Bash, PATH is added to `.bash_profile` on macOS or `.bashrc` on Linux when needed. Zsh uses `.zshrc`. Restart your shell and check `wio --version` and `wio --list`.
+For portable use, run `.\wio.exe` from the download directory.
 
-## Serial ports on Linux and macOS
+### Linux and macOS
 
-GitHub Actions tests Linux and macOS on x86-64 and ARM64 using a pseudo-terminal and two encrypted clients. macOS binaries target macOS 15 or later.
-
-To build from source instead, use CMake 3.22+, a C compiler and Python 3. The build fetches the pinned Mbed TLS source. All platforms use a TLS 1.3-only configuration with AES-128-GCM.
+The installer selects x86-64 or ARM64 automatically. macOS requires version 15 or later.
 
 ```bash
-cmake -S . -B build/unix -DCMAKE_BUILD_TYPE=Release
-cmake --build build/unix --parallel
-cmake --install build/unix --prefix "$HOME/.local"
-export PATH="$HOME/.local/bin:$PATH"
-
-wio --list
-wio /dev/ttyUSB0                        # Linux
-wio /dev/cu.usbserial-1234 -b 921600   # macOS
-wio /dev/ttyACM0 -S inet:127.0.0.1:5000
+curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | bash
 ```
 
-Run `wio` to select a numbered device or enter a path or TCP URI. The host creates `~/.wio/bridge.key` on first share. Transfer the 32-byte key privately to each client. Use an absolute path to an owner-only regular key file. Serial aliases must resolve to TTY devices under `/dev/`.
-
-```bash
-chmod 600 "$HOME/lab.key"
-WIO_KEY_FILE="$HOME/lab.key" wio tcp://192.168.1.100:5000
-```
-
-Use **Ctrl-T** then **q** to quit, **e** for echo, **b** for a local serial break or **Ctrl-T** for a literal prefix. Linux accepts standard termios speeds including 1500000. macOS depends on driver support for custom speeds and lacks mark and space parity.
-
-## Select a connection on Windows
-
-Run `wio` without a target to open the interactive picker. Use **↑/↓** to navigate, **Enter** to select, **R** to rescan after hot-plugging an adapter and **Esc** to cancel.
-
-| Selection | Result |
-| --- | --- |
-| `COM3  Serial` | Open the selected UART. Run `wio -b 1500000` to preset a different baud rate. |
-| `Connect to TCP host` | Enter `labhost:5000` or `[::1]:5000`. No local COM port is required. |
-| `Share COM3 over TCP (localhost)` | Enter a port or accept `5000` to listen on `127.0.0.1`. |
-
-Serial options limit the picker to COM connections. Explicit targets bypass it. Both `-b 115200` and `--baudrate=115200` are accepted on Windows. For scripts and redirected stdin, supply a COM name or TCP URI.
+Review [install.sh](install.sh) or [install.ps1](install.ps1) before running remote code. Rerun the script to upgrade or set `WIO_VERSION` to a published tag to pin a version. The [release binaries](https://github.com/itscherryade/wio/releases/latest) are unsigned. The [checksums](https://github.com/itscherryade/wio/releases/latest/download/SHA256SUMS.txt) come from the same release.
 
 ## Bring up a board
 
-Open the debug UART before resetting the target to catch early boot output. For a three-wire console, use TX, RX and ground with a USB–UART adapter matched to the board’s I/O voltage. Check the board schematic before connecting DTR or RTS. **The Windows build asserts both by default**, which can reset a target or change its boot mode.
+1. Connect the USB–UART adapter. For a three-wire console, match the board’s I/O voltage, cross TX and RX, and connect ground. Windows asserts DTR and RTS by default. Check the schematic before wiring those lines because they can reset the board or change its boot mode.
+2. Open a new terminal. Run `wio --version` to check the installation, then `wio --list` to find the adapter.
+3. Open the port before resetting the target. Replace the example name with the device you found.
 
-```powershell
-wio --list
-wio COM3
-```
-
-Defaults are **115200 8N1**, no flow control, local echo off and automatic reconnect. Use **Ctrl-T** then **q** to exit.
-
-| Target configuration | PowerShell |
+| Platform | Open the debug UART |
 | --- | --- |
-| 1.5 Mbaud debug UART, adapter support required | `wio COM3 -b 1500000` |
+| Windows | `wio COM3` |
+| Linux | `wio /dev/ttyUSB0` or `wio /dev/ttyACM0` |
+| macOS | `wio /dev/cu.usbserial-1234` |
+
+Reset the board and look for bootloader or kernel output. The defaults are **115200 8N1**, no flow control, local echo off and automatic reconnect. Press **Ctrl-T** then **q** to exit.
+
+### Choose a connection interactively
+
+Run `wio` without a target. On Windows, use **↑/↓** and **Enter** to open a COM port, connect to a TCP host or share a port on localhost. Press **R** to rescan or **Esc** to cancel. On Linux and macOS, enter a device number, path or TCP URI. For redirected input, supply the target explicitly.
+
+### Match the board’s serial settings
+
+| Target configuration | Command |
+| --- | --- |
+| 1.5 Mbaud debug UART, adapter support required | `wio /dev/ttyUSB0 -b 1500000` |
 | 921600 baud with RTS/CTS | `wio COM3 -b 921600 -f hard` |
-| 9600 baud, 7E1 | `wio COM3 -b 9600 -d 7 -p even` |
+| 9600 baud, 7E1 | `wio /dev/cu.usbserial-1234 -b 9600 -d 7 -p even` |
 | One connection attempt, exit on disconnect | `wio COM3 -n` |
+
+The same flags work across platforms. Baud rates depend on the adapter and driver. See the [command reference](docs/cli.md#serial-settings) for framing and flow control.
 
 ### Trace the U-Boot to Linux handoff
 
@@ -117,17 +91,9 @@ Press **Ctrl-T**, then the command key. Only the host controls the physical seri
 
 ## Share a lab UART over TCP
 
-**Windows, Linux and macOS can each host a UART or join as a client.** Both ends require TLS 1.3. Upgrade Preview 2 hosts and clients to v0.1.0 or later before sharing. There is no plaintext fallback.
+One host opens the serial port exclusively. Configure baud rate and flow control there. Up to eight clients can read and write the same console, including an already authenticated shell. Coordinate input during autoboot. Closing the host disconnects every client.
 
-The host creates a random 32-byte key at `~/.wio/bridge.key` on Linux and macOS or `%LOCALAPPDATA%\wio\bridge.key` on Windows. Local clients use it automatically. For remote workstations, copy that file through a trusted channel into a private directory. Point PowerShell at the copy before connecting.
-
-```powershell
-$env:WIO_KEY_FILE = "$HOME\.wio\lab.key"
-```
-
-The override applies to hosts and clients and must name an existing regular binary key file using an absolute path. On Windows, use a drive-letter path. The host only creates a key at the default location. Anyone with the key can operate the console or impersonate the host. To revoke it, stop the bridge, replace the shared key and provision each trusted client again.
-
-One wio process opens the serial port exclusively. Every client sees the same serial output and can write to the same console. Coordinate input, especially during autoboot. A second client joins the existing session, including any authenticated shell.
+Use wio v0.1.0 or later on both ends. The `tcp://` connection uses TLS 1.3 with a shared key. Preview 2, raw TCP and RFC 2217 clients are incompatible.
 
 ```mermaid
 graph LR
@@ -158,23 +124,17 @@ graph LR
     linkStyle default stroke:#66849b,stroke-width:2px
 ```
 
-### Session status
+### Share on one computer
 
-On interactive terminals, the bottom row shows the number of authenticated TCP clients. The host is excluded from the count. When a different session writes to the UART, the row highlights the writer for two seconds.
+In one terminal, start the host with a loopback address. Substitute your serial device for `COM3`.
 
-```text
- TCP 3/8  |  Client #2 sending  |  TLS 1.3  |  Client #1  |  Ctrl-T ?
+```sh
+wio COM3 -S inet:127.0.0.1:5000
 ```
 
-Client numbers identify connections and may be reused after disconnect. The host and other clients see an activity signal, never a copy of the input in the notification. The target can still echo input to every client. These alerts do not lock the console. With redirected output, status goes to stderr and stdout carries only device data.
+Open another terminal under the same account. The client uses the host’s default key automatically.
 
-**Local sharing.** Bind to `127.0.0.1` for clients on the same computer. This example uses PowerShell.
-
-```powershell
-# Host
-wio COM3 -S inet:127.0.0.1:5000
-
-# Client
+```sh
 wio tcp://127.0.0.1:5000
 ```
 
@@ -192,24 +152,58 @@ For a 1.5 Mbaud UART, add `-b 1500000` on the host. Keep the host running.
 
 ### Join from another workstation
 
-Copy the host key privately to the client and set `WIO_KEY_FILE` as shown above. Connect from any supported OS.
+On first use, the host generates a 32-byte key at `%LOCALAPPDATA%\wio\bridge.key` on Windows or `~/.wio/bridge.key` on Linux and macOS. Transfer that file privately to the client as `lab.key` in the user’s home directory. Keep the file binary and restrict access to its owner.
 
-```sh
+**Linux or macOS client**
+
+```bash
+chmod 600 "$HOME/lab.key"
+WIO_KEY_FILE="$HOME/lab.key" wio tcp://192.168.1.100:5000
+```
+
+**Windows client in PowerShell**
+
+```powershell
+$env:WIO_KEY_FILE = "$HOME\lab.key"
 wio tcp://192.168.1.100:5000
 ```
 
-The first client should see `TCP 1/8`. Connect another client and check that both show `TCP 2/8`.
+`WIO_KEY_FILE` overrides the default for hosts and clients. It must point to an existing file using an absolute path. The PowerShell setting persists in that shell. Run `Remove-Item Env:WIO_KEY_FILE` to restore the default.
 
-Configure baud rate, framing and flow control on the host. The bridge carries serial bytes in encrypted wio frames. Raw TCP clients and RFC 2217 are unsupported. Closing the host session disconnects all clients.
+Anyone with the key can operate the console or impersonate the host. To revoke access, stop the bridge, replace the key and distribute the replacement only to trusted users.
+
+### Session status
+
+The first client should see `TCP 1/8`. Connect a second client and check that both show `TCP 2/8`. The host is excluded from the count.
+
+```text
+ TCP 3/8  |  Client #2 sending  |  TLS 1.3  |  Client #1  |  Ctrl-T ?
+```
+
+The status row highlights another writer for two seconds. It does not lock input. Client numbers can be reused after disconnect. The alert contains no keystrokes, but the target may echo input to everyone. With redirected output, status goes to stderr and stdout carries device data.
 
 ## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| COM port busy | Close competing serial monitors. Use `-n` to surface an open failure immediately. |
+| `wio` command not found | Restart the terminal. For script installs, check that PATH includes `%LOCALAPPDATA%\wio\bin` on Windows or `~/.local/bin` on Linux and macOS. |
+| Serial port busy | Close competing monitors. To share an active bridge, connect to its TCP address. |
+| TCP connection refused | Verify the host is running and bound to its LAN address. A listener on `127.0.0.1` accepts local clients only. |
+| TLS setup or handshake fails | Verify both endpoints use the same 32-byte key and compatible wio releases. Check file ownership and mode `0600` on Linux and macOS. |
 | No output after reset | Verify UART selection, common ground, crossed TX/RX and adapter voltage. |
 | Corruption begins at a boot stage boundary | Compare the bootloader and kernel baud rates. Reconnect with the speed used by the next stage. |
 | RX works but commands never reach the target | Check the adapter TX path and whether RTS/CTS was enabled on a three-wire link. |
+
+## Build from source
+
+For Windows, follow the [Visual Studio build instructions](CONTRIBUTING.md#build-from-source). On Linux and macOS, run these commands from a checkout with CMake 3.22+, a C compiler and Python 3. The build fetches a checksum-pinned Mbed TLS archive.
+
+```bash
+cmake -S . -B build/unix -DCMAKE_BUILD_TYPE=Release
+cmake --build build/unix --parallel
+cmake --install build/unix --prefix "$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+```
 
 ---
 
