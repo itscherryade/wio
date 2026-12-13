@@ -102,22 +102,22 @@ If kernel messages reach the UART but no login prompt appears, check the userspa
 
 ## Session controls
 
-Press **Ctrl-T**, then the command key. The serial line controls run on the Windows host that owns the COM port.
+Press **Ctrl-T**, then the command key. Only the host controls the physical serial port.
 
 | Key | Action |
 | --- | --- |
 | `?` / `q` | Show shortcuts / exit |
 | `e` | Toggle local echo |
-| `b` | Send a 250 ms BREAK |
-| `d` / `r` | Toggle DTR / RTS. Hardware flow control reserves RTS. |
-| `m` | Report CTS, DSR, DCD and RI |
+| `b` | Send a serial BREAK (250 ms on Windows) |
+| `d` / `r` | Windows only. Toggle DTR / RTS. Hardware flow control reserves RTS. |
+| `m` | Windows only. Report CTS, DSR, DCD and RI |
 | **Ctrl-T** | Send a literal Ctrl-T to the target |
 
 ## Share a lab UART over TCP
 
-**Development builds require TLS 1.3 on both ends.** Preview 2 uses plaintext and cannot connect to this protocol. Use the same current build on the host and clients. There is no plaintext fallback.
+**Windows, Linux and macOS can each host a UART or join as a client.** Both ends require TLS 1.3. Preview 2 uses plaintext and cannot connect to this protocol. Use the same current build on the host and clients. There is no plaintext fallback.
 
-The first bridge launch creates a random 32-byte key at `%LOCALAPPDATA%\wio\bridge.key` for the current Windows user. Local clients use it automatically. For remote workstations, copy that file through a trusted channel into a private directory. Point PowerShell at the copy before connecting.
+The host creates a random 32-byte key at `~/.wio/bridge.key` on Linux and macOS or `%LOCALAPPDATA%\wio\bridge.key` on Windows. Local clients use it automatically. For remote workstations, copy that file through a trusted channel into a private directory. Point PowerShell at the copy before connecting.
 
 ```powershell
 $env:WIO_KEY_FILE = "$HOME\.wio\lab.key"
@@ -125,13 +125,13 @@ $env:WIO_KEY_FILE = "$HOME\.wio\lab.key"
 
 The override applies to hosts and clients and must name an existing regular binary key file using an absolute path. On Windows, use a drive-letter path. The host only creates a key at the default location. Anyone with the key can operate the console or impersonate the host. To revoke it, stop the bridge, replace the shared key and provision each trusted client again.
 
-One wio process holds the exclusive COM handle. Every client sees the same serial output and can write to the same console. Coordinate input, especially during autoboot. A second client joins the existing session, including any authenticated shell.
+One wio process opens the serial port exclusively. Every client sees the same serial output and can write to the same console. Coordinate input, especially during autoboot. A second client joins the existing session, including any authenticated shell.
 
 ```mermaid
 graph LR
     device(["Target UART"])
     subgraph host["Serial host"]
-        port["USB–UART<br/>COM3"]
+        port["USB–UART"]
         bridge["wio bridge<br/>TLS port 5000"]
         port <--> bridge
     end
@@ -166,7 +166,7 @@ On interactive terminals, the bottom row shows the number of authenticated TCP c
 
 Client numbers identify connections and may be reused after disconnect. The host and other clients see an activity signal, never a copy of the input in the notification. The target can still echo input to every client. These alerts do not lock the console. With redirected output, status goes to stderr and stdout carries only device data.
 
-**Local sharing.** Start the bridge in one PowerShell session and connect from another.
+**Local sharing.** Bind to `127.0.0.1` for clients on the same computer. This example uses PowerShell.
 
 ```powershell
 # Host
@@ -176,15 +176,27 @@ wio COM3 -S inet:127.0.0.1:5000
 wio tcp://127.0.0.1:5000
 ```
 
-**Lab network.** Bind to a specific host interface and restrict access with the firewall. Only share the key with trusted operators. The short form `inet:5000` listens on all IPv4 interfaces.
+### Host a UART on the lab network
 
-```powershell
-# Windows host with the USB–UART adapter
-wio COM3 -b 1500000 -S inet:192.168.1.100:5000
+Run `wio --list` on the machine with the adapter. Choose one host command and replace `192.168.1.100` with that machine's LAN address. Restrict the firewall to trusted workstations. The short form `inet:5000` listens on all IPv4 interfaces.
 
-# Remote workstation
+| Host | Example at 115200 8N1 |
+| --- | --- |
+| Linux | `wio /dev/ttyUSB0 -S inet:192.168.1.100:5000` |
+| macOS | `wio /dev/cu.usbserial-1234 -S inet:192.168.1.100:5000` |
+| Windows | `wio COM3 -S inet:192.168.1.100:5000` |
+
+For a 1.5 Mbaud UART, add `-b 1500000` on the host. Keep the host running.
+
+### Join from another workstation
+
+Copy the host key privately to the client and set `WIO_KEY_FILE` as shown above. Connect from any supported OS.
+
+```sh
 wio tcp://192.168.1.100:5000
 ```
+
+The first client should see `TCP 1/8`. Connect another client and check that both show `TCP 2/8`.
 
 Configure baud rate, framing and flow control on the host. The bridge carries serial bytes in encrypted wio frames. Raw TCP clients and RFC 2217 are unsupported. Closing the host session disconnects all clients.
 
