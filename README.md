@@ -215,6 +215,6 @@ Configure baud rate, framing and flow control on the host. The bridge carries se
 
 For profile filters and log file requirements in the retained Meson build, see the [upstream commands and configuration notes](CONTRIBUTING.md#upstream-compatibility).
 
-[Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+[Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Software metadata](codemeta.json)
 
 Based on [tio](https://github.com/tio/tio/commit/6fb3a64) · [Authors](AUTHORS) · [GPL-2.0-or-later](COPYING)
