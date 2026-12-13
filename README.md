@@ -4,7 +4,7 @@
 
 For remote debugging, wio can share one USB-to-UART or RS-232 adapter over TCP with TLS 1.3. Up to eight wio clients can read and write the same console. Any supported platform can host or join a session.
 
-[Install wio](#install-from-the-shell) · [Open a serial port](#bring-up-a-board) · [Share a UART over TCP](#share-a-lab-uart-over-tcp) · [Troubleshooting](#troubleshooting)
+[Install wio](#install-from-the-shell) · [Open a serial port](#bring-up-a-board) · [Share a UART over TCP](#share-a-lab-uart-over-tcp) · [Command reference](docs/cli.md) · [Troubleshooting](#troubleshooting)
 
 **[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio.exe)
 
@@ -214,5 +214,7 @@ Configure baud rate, framing and flow control on the host. The bridge carries se
 ---
 
 For profile filters and log file requirements in the retained Meson build, see the [upstream commands and configuration notes](CONTRIBUTING.md#upstream-compatibility).
+
+[Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
 Based on [tio](https://github.com/tio/tio/commit/6fb3a64) · [Authors](AUTHORS) · [GPL-2.0-or-later](COPYING)

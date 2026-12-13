@@ -1,0 +1,59 @@
+# wio command reference
+
+[wio](../README.md) is a serial terminal for Windows, Linux and macOS. A local session opens one serial device. A host also listens for encrypted TCP connections. A client connects to the host without opening a local serial port.
+
+## Choose a connection
+
+| Task | Command |
+| --- | --- |
+| List detected devices | `wio --list` |
+| Choose interactively | `wio` |
+| Open a Windows COM port | `wio COM3` |
+| Open a Linux USB serial adapter | `wio /dev/ttyUSB0` |
+| Open a macOS serial device | `wio /dev/cu.usbserial-1234` |
+| Share a local port on the same machine | `wio /dev/ttyUSB0 -S inet:127.0.0.1:5000` |
+| Join from a second terminal | `wio tcp://127.0.0.1:5000` |
+
+Replace the example device with the one reported by `wio --list`. For redirected input, specify the device or TCP URI. Press **Ctrl-T** followed by **q** to quit or **?** for [session controls](../README.md#session-controls).
+
+## Serial settings
+
+Set these options on the computer connected to the UART. The default is **115200 8N1** with flow control disabled.
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `-b`, `--baudrate` | Bits per second supported by the OS and adapter | `115200` |
+| `-d`, `--databits` | `5`, `6`, `7`, `8` | `8` |
+| `-p`, `--parity` | `none`, `even`, `odd`, plus `mark` or `space` on Windows and Linux | `none` |
+| `-s`, `--stopbits` | `1`, `2` | `1` |
+| `-f`, `--flow` | `none`, `hard` (RTS/CTS), `soft` (XON/XOFF) | `none` |
+
+For example, `wio COM3 -b 9600 -d 7 -p even` uses 9600 baud and 7E1. See [board bring-up](../README.md#bring-up-a-board) for wiring and bootloader checks.
+
+## TCP host and client addresses
+
+The host uses `-S` or `--socket`. Omit it for a local serial session without a listener. Use a port from 1 to 65535.
+
+| Scope | Host option | Client target |
+| --- | --- | --- |
+| IPv4 loopback | `-S inet:127.0.0.1:5000` | `tcp://127.0.0.1:5000` |
+| IPv6 loopback | `-S inet6:[::1]:5000` | `tcp://[::1]:5000` |
+| Specific LAN interface | `-S inet:192.168.1.100:5000` | `tcp://192.168.1.100:5000` |
+
+The short forms `inet:5000` and `inet6:5000` listen on all interfaces of that address family. For [remote access](../README.md#host-a-uart-on-the-lab-network), bind to the host's LAN address and restrict the firewall to trusted clients.
+
+### Authentication and compatibility
+
+The `tcp://` target uses wio framing over TLS 1.3. Raw TCP, RFC 2217 and Preview 2 clients are incompatible. Up to eight clients share the same read/write console. The host is excluded from that count.
+
+The host creates a 32-byte key at `%LOCALAPPDATA%\wio\bridge.key` on Windows or `~/.wio/bridge.key` on Linux and macOS. Transfer the key privately. Set `WIO_KEY_FILE` to the absolute path of an existing key to override the default. On Linux and macOS, use file mode `0600`. Anyone with the key can operate the console or impersonate a host. See the [security policy](../SECURITY.md).
+
+## Other options
+
+| Option | Effect |
+| --- | --- |
+| `-n`, `--no-reconnect` | Disable automatic reconnection |
+| `-e`, `--local-echo` | Echo keyboard input locally |
+| `-l`, `--list` | List serial ports and exit |
+| `-h`, `--help` | Print command help |
+| `-v`, `--version` | Print build information |
