@@ -2,9 +2,9 @@
 
 Bring up embedded Linux boards from Windows, Linux or macOS. Follow a target from the first bootloader output through kernel initialization to a login prompt, or share a lab UART with up to eight TCP clients.
 
-**[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/wio.exe)
+**[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio.exe)
 
-Windows x64 · [0.1.0 Preview 2](https://github.com/itscherryade/wio/releases/tag/v0.1.0-preview.2) · [SHA-256 checksums](https://github.com/itscherryade/wio/releases/download/v0.1.0-preview.2/SHA256SUMS.txt)
+Windows x64 · [Latest stable release](https://github.com/itscherryade/wio/releases/latest) · [SHA-256 checksums](https://github.com/itscherryade/wio/releases/latest/download/SHA256SUMS.txt)
 
 The unsigned installer adds `wio` to your user PATH. Restart the terminal after installation. For standalone use, run `.\wio.exe` from the download directory.
 
@@ -16,9 +16,9 @@ The unsigned installer adds `wio` to your user PATH. Restart the terminal after 
 curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | bash
 ```
 
-The script installs the latest stable binary for Intel or ARM64. Until the first stable release, it builds [verified source](https://github.com/itscherryade/wio/tree/6b941de867ce3ac3b70cf60b77a2579aae2ecebc) locally. That requires CMake 3.22+, a C compiler, Make, Python 3 and tar. Open a new terminal and run `wio --list`. See [host a UART](#host-a-uart-on-the-lab-network) to share it.
+The installer selects the prebuilt x86-64 or ARM64 binary for your OS. No compiler or administrator privileges are required.
 
-**PowerShell on Windows x64** · The default command requires a stable release. For Preview 2 use the download above for local serial only.
+**PowerShell on Windows x64**
 
 ```powershell
 irm https://raw.githubusercontent.com/itscherryade/wio/main/install.ps1 | iex
@@ -30,7 +30,7 @@ Review [install.ps1](install.ps1) or [install.sh](install.sh) before executing r
 
 GitHub Actions tests Linux and macOS on x86-64 and ARM64 using a pseudo-terminal and two encrypted clients. macOS binaries target macOS 15 or later.
 
-Build from a checkout with CMake 3.22+, a C compiler and Python 3. The build fetches the pinned Mbed TLS source. All platforms use a TLS 1.3-only configuration with AES-128-GCM.
+To build from source instead, use CMake 3.22+, a C compiler and Python 3. The build fetches the pinned Mbed TLS source. All platforms use a TLS 1.3-only configuration with AES-128-GCM.
 
 ```bash
 cmake -S . -B build/unix -DCMAKE_BUILD_TYPE=Release
@@ -64,8 +64,6 @@ Run `wio` without a target to open the interactive picker. Use **↑/↓** to na
 | `Share COM3 over TCP (localhost)` | Enter a port or accept `5000` to listen on `127.0.0.1`. |
 
 Serial options limit the picker to COM connections. Explicit targets bypass it. Both `-b 115200` and `--baudrate=115200` are accepted on Windows. For scripts and redirected stdin, supply a COM name or TCP URI.
-
-The picker is available in [main builds](https://github.com/itscherryade/wio/actions/workflows/ci.yml?query=branch%3Amain) after Preview 2. Preview 2 uses plaintext TCP. Use it for local serial only. Build both ends from current source for encrypted sharing. The Windows build downloads and verifies Mbed TLS on first use.
 
 ## Bring up a board
 
@@ -115,7 +113,7 @@ Press **Ctrl-T**, then the command key. Only the host controls the physical seri
 
 ## Share a lab UART over TCP
 
-**Windows, Linux and macOS can each host a UART or join as a client.** Both ends require TLS 1.3. Preview 2 uses plaintext and cannot connect to this protocol. Use the same current build on the host and clients. There is no plaintext fallback.
+**Windows, Linux and macOS can each host a UART or join as a client.** Both ends require TLS 1.3. Upgrade Preview 2 hosts and clients to v0.1.0 or later before sharing. There is no plaintext fallback.
 
 The host creates a random 32-byte key at `~/.wio/bridge.key` on Linux and macOS or `%LOCALAPPDATA%\wio\bridge.key` on Windows. Local clients use it automatically. For remote workstations, copy that file through a trusted channel into a private directory. Point PowerShell at the copy before connecting.
 
