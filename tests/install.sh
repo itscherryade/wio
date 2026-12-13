@@ -33,6 +33,7 @@ test "$(grep -c 'export PATH=' "$profile")" = 1
 if http_status=404 bash install.sh; then exit 1; fi
 unset WIO_VERSION
 export expected_url=https://github.com/itscherryade/wio/releases/latest/download
+if http_status=404 bash install.sh; then exit 1; fi
 if http_status=500 bash install.sh; then exit 1; fi
 hash=$(printf '%064d' 0)
 if bash install.sh; then exit 1; fi

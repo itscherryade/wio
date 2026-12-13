@@ -38,27 +38,12 @@ verify() {
 }
 
 status=$(download "$base/SHA256SUMS.txt" sums)
-if [[ "$status" == 404 && -z "${WIO_VERSION:-}" ]]; then
-    echo "No stable release yet. Building the verified source locally."
-    for tool in cmake cc make python3 tar; do
-        command -v "$tool" >/dev/null || { echo "Missing $tool. Install CMake 3.22+, a C toolchain, Python 3 and tar." >&2; exit 1; }
-    done
-    revision=6b941de867ce3ac3b70cf60b77a2579aae2ecebc
-    status=$(download "https://codeload.github.com/itscherryade/wio/tar.gz/$revision" source.tar.gz)
-    [[ "$status" == 200 ]] || { echo "Source download failed (HTTP $status)" >&2; exit 1; }
-    verify source.tar.gz 86a5dfdb21a6957e5188b6e70f239142033c288f3655ad4834c8058712d2bfb5
-    tar -xzf "$tmp/source.tar.gz" -C "$tmp"
-    cmake -S "$tmp/wio-$revision" -B "$tmp/build" -DCMAKE_BUILD_TYPE=Release
-    cmake --build "$tmp/build" --target wio --parallel 4
-    cp "$tmp/build/wio" "$tmp/wio"
-else
-    [[ "$status" == 200 ]] || { echo "Release manifest unavailable (HTTP $status)" >&2; exit 1; }
-    expected=$(awk -v name="$asset" '$2 == name {print tolower($1)}' "$tmp/sums")
-    [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing or invalid checksum for $asset" >&2; exit 1; }
-    status=$(download "$base/$asset" wio)
-    [[ "$status" == 200 ]] || { echo "Binary download failed (HTTP $status)" >&2; exit 1; }
-    verify wio "$expected"
-fi
+[[ "$status" == 200 ]] || { echo "Release manifest unavailable (HTTP $status)" >&2; exit 1; }
+expected=$(awk -v name="$asset" '$2 == name {print tolower($1)}' "$tmp/sums")
+[[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing or invalid checksum for $asset" >&2; exit 1; }
+status=$(download "$base/$asset" wio)
+[[ "$status" == 200 ]] || { echo "Binary download failed (HTTP $status)" >&2; exit 1; }
+verify wio "$expected"
 chmod 755 "$tmp/wio"
 "$tmp/wio" --version
 [[ ! -d "$bin/wio" ]]
