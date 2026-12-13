@@ -1,6 +1,10 @@
-# wio
+# wio — Serial terminal for Windows, Linux and macOS
 
-Bring up embedded Linux boards from Windows, Linux or macOS. Follow a target from the first bootloader output through kernel initialization to a login prompt, or share a lab UART with up to eight TCP clients.
+**wio** is a cross-platform serial terminal based on [tio](https://github.com/tio/tio) for embedded Linux bring-up. Open a Windows COM port or a Linux or macOS TTY to capture U-Boot output, follow kernel startup and reach the serial login prompt.
+
+For remote debugging, wio can share one USB-to-UART or RS-232 adapter over TCP with TLS 1.3. Up to eight wio clients can read and write the same console. Any supported platform can host or join a session.
+
+[Install wio](#install-from-the-shell) · [Open a serial port](#bring-up-a-board) · [Share a UART over TCP](#share-a-lab-uart-over-tcp) · [Command reference](docs/cli.md) · [Troubleshooting](#troubleshooting)
 
 **[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio.exe)
 
@@ -26,7 +30,7 @@ irm https://raw.githubusercontent.com/itscherryade/wio/main/install.ps1 | iex
 
 Review [install.ps1](install.ps1) or [install.sh](install.sh) before executing remote code. Each script checks SHA-256 hashes before installing under `%LOCALAPPDATA%\wio\bin` or `~/.local/bin`. The checksum and binary share a release and are unsigned. Set `WIO_VERSION` to a published tag to pin a version. Rerun to upgrade. For Bash, PATH is added to `.bash_profile` on macOS or `.bashrc` on Linux when needed. Zsh uses `.zshrc`. Restart your shell and check `wio --version` and `wio --list`.
 
-## Linux and macOS
+## Serial ports on Linux and macOS
 
 GitHub Actions tests Linux and macOS on x86-64 and ARM64 using a pseudo-terminal and two encrypted clients. macOS binaries target macOS 15 or later.
 
@@ -67,7 +71,7 @@ Serial options limit the picker to COM connections. Explicit targets bypass it. 
 
 ## Bring up a board
 
-Open the debug UART before resetting the target to catch early boot output. For a three-wire console, use TX, RX and ground with a USB–UART adapter matched to the board’s I/O voltage. Check the board schematic before connecting DTR or RTS. **wio asserts both by default**, which can reset a target or change its boot mode.
+Open the debug UART before resetting the target to catch early boot output. For a three-wire console, use TX, RX and ground with a USB–UART adapter matched to the board’s I/O voltage. Check the board schematic before connecting DTR or RTS. **The Windows build asserts both by default**, which can reset a target or change its boot mode.
 
 ```powershell
 wio --list
@@ -210,5 +214,7 @@ Configure baud rate, framing and flow control on the host. The bridge carries se
 ---
 
 For profile filters and log file requirements in the retained Meson build, see the [upstream commands and configuration notes](CONTRIBUTING.md#upstream-compatibility).
+
+[Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Software metadata](codemeta.json)
 
 Based on [tio](https://github.com/tio/tio/commit/6fb3a64) · [Authors](AUTHORS) · [GPL-2.0-or-later](COPYING)
