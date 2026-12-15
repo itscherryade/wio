@@ -182,15 +182,27 @@ static void create_settings(const char *home, const char *path)
     bool ok = WriteFile(file, text, sizeof text - 1, &wrote, NULL) && wrote == sizeof text - 1;
     if (!CloseHandle(file) || !ok) goto failed;
 #else
-    int dir = open(home, O_DIRECTORY | O_RDONLY);
+    char root[PATH_MAX];
+    if (!realpath(home, root)) goto failed;
+    int dir = open(root, O_DIRECTORY | O_RDONLY | O_NOFOLLOW);
     if (dir < 0) goto failed;
     const char *folders[] = {".config", "wio"};
     for (int i = 0; i < 2; i++) {
+        struct stat info;
+        if (fstat(dir, &info) || info.st_uid != geteuid() || (info.st_mode & 022)) {
+            close(dir);
+            goto failed;
+        }
         mkdirat(dir, folders[i], 0700);
         int next = openat(dir, folders[i], O_DIRECTORY | O_RDONLY | O_NOFOLLOW);
         close(dir);
         if (next < 0) goto failed;
         dir = next;
+    }
+    struct stat final_dir;
+    if (fstat(dir, &final_dir) || final_dir.st_uid != geteuid() || (final_dir.st_mode & 022)) {
+        close(dir);
+        goto failed;
     }
     int fd = openat(dir, "settings.json", O_WRONLY | O_CREAT | O_EXCL, 0600);
     int error = errno;

@@ -47,6 +47,16 @@ with tempfile.TemporaryDirectory() as home:
             return subprocess.run([sys.argv[1]], stdin=subprocess.DEVNULL, timeout=5,
                                   capture_output=True)
 
+        with tempfile.TemporaryDirectory() as other:
+            os.symlink(other, home + "/.config")
+            first_run()
+            assert not os.listdir(other)
+            os.unlink(home + "/.config")
+        os.mkdir(home + "/.config", 0o700)
+        os.chmod(home + "/.config", 0o777)
+        first_run()
+        assert not os.path.exists(directory)
+        os.chmod(home + "/.config", 0o700)
         first_run()
         assert os.stat(config).st_mode & 0o777 == 0o600
         with open(config) as file:

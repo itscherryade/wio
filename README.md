@@ -74,7 +74,7 @@ If kernel messages reach the UART but no login prompt appears, check the userspa
 
 ## Start with saved settings
 
-Run `wio` without arguments to create [settings.json](examples/settings.json) at `~/.config/wio/settings.json` and open the picker. Existing files are left untouched. Edit the file to save your settings. Picker choices apply only to the current session.
+Run `wio` without arguments to create [settings.json](examples/settings.json) at `~/.config/wio/settings.json` and open the picker. Existing files are left untouched. On Linux and macOS, automatic creation requires user-owned directories without group or public write access. Edit the file to save your settings. Picker choices apply only to the current session.
 
 `server` opens a serial device and listens for connections. `remote` connects to that listener. These are editable profile names. The example uses Windows and loopback.
 
