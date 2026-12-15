@@ -100,6 +100,8 @@ Use `wio --settings FILE --profile NAME` to select another file. Explicit device
 
 ## Session controls
 
+Hold Shift and type MAV to send uppercase MAV. Arrow keys and other shortcuts send the byte sequences produced by your terminal. Ctrl-C goes to the target. In Windows Terminal, select text and use Ctrl-Shift-C to copy or Ctrl-Shift-V to paste. On macOS use Command-C and Command-V. Pasted newlines can execute shell commands immediately. Use redirected input for binary data containing Ctrl-T.
+
 Press **Ctrl-T**, then the command key. Only the host controls the physical serial port.
 
 | Key | Action |

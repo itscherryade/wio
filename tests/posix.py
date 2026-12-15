@@ -105,6 +105,11 @@ with tempfile.TemporaryDirectory() as home:
             children.append(console)
             expect(screen, b"\033[1;7r\033[7;1H")
             expect(a.stderr.fileno(), b"3/8")
+            # Interactive bytes at the UART, including a literal command prefix.
+            for chunk in (b"MAV\x03\x1b[A\x1b[1;2D\t\x7f", b"\x14\x14",
+                          b"echo \xce\xbb\r\n" * 250, b"\x1b[200~a\nb\x1b[201~"):
+                os.write(screen, chunk)
+                expect(master, b"\x14" if chunk == b"\x14\x14" else chunk)
             os.write(master, b"first\r\nsecond\r\n")
             expect(screen, b"second")
             fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 6, 90, 0, 0))

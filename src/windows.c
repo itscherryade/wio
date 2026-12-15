@@ -322,12 +322,33 @@ static HANDLE input, output, ready, consumed;
 static char keyboard[4096];
 static DWORD length, saved_mode, input_error;
 static bool interactive;
+static UINT previous_output_cp;
+
+// Read the console as UTF-16 so pasted text survives legacy OEM code pages.
+static bool read_keyboard(void)
+{
+    if (!interactive) return ReadFile(input, keyboard, sizeof keyboard, &length, NULL) != 0;
+    static WCHAR pending;
+    WCHAR chars[1024];
+    for (;;) {
+        DWORD used = pending ? 1 : 0, n;
+        chars[0] = pending;
+        if (!ReadConsoleW(input, chars + used, 1024 - used, &n, NULL)) return false;
+        if (!n) { length = 0; return true; }
+        n += used;
+        pending = 0;
+        if (IS_HIGH_SURROGATE(chars[n - 1])) pending = chars[--n];
+        if (!n) continue;
+        length = (DWORD)WideCharToMultiByte(CP_UTF8, 0, chars, (int)n, keyboard, sizeof keyboard, NULL, NULL);
+        return length != 0;
+    }
+}
 
 static DWORD WINAPI read_input(void *unused)
 {
     (void)unused;
     for (;;) {
-        if (!ReadFile(input, keyboard, sizeof keyboard, &length, NULL)) {
+        if (!read_keyboard()) {
             DWORD error = GetLastError();
             if (error != ERROR_BROKEN_PIPE && error != ERROR_HANDLE_EOF) input_error = error;
             length = 0;
@@ -341,6 +362,7 @@ static DWORD WINAPI read_input(void *unused)
 static void restore_console(void)
 {
     if (interactive) SetConsoleMode(input, saved_mode);
+    if (previous_output_cp) SetConsoleOutputCP(previous_output_cp);
 }
 
 static bool write_all(HANDLE h, const char *buf, DWORD n)
@@ -490,6 +512,11 @@ static int run(int n)
             if (!started) {
                 if (interactive) {
                     atexit(restore_console);
+                    DWORD output_mode;
+                    if (GetConsoleMode(output, &output_mode)) {
+                        previous_output_cp = GetConsoleOutputCP();
+                        if (!SetConsoleOutputCP(CP_UTF8)) return 1;
+                    }
                     if (!SetConsoleMode(input, ENABLE_VIRTUAL_TERMINAL_INPUT)) return 1;
                 }
                 HANDLE thread = CreateThread(NULL, 0, read_input, NULL, 0, NULL);
