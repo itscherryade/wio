@@ -74,29 +74,30 @@ If kernel messages reach the UART but no login prompt appears, check the userspa
 
 ## Start with saved settings
 
-Save [settings.json](examples/settings.json) as `~/.config/wio/settings.json` on Windows, Linux or macOS. Create the directory privately first (mode `0700` on Unix). Run `wio` to open the profile named by `autoStart`. Omit that field to retain the picker. This example shares COM3 on loopback and defines a second client profile.
+Run `wio` without arguments to create [settings.json](examples/settings.json) at `~/.config/wio/settings.json` and open the picker. Existing files are left untouched. Edit the file to save your settings. Picker choices apply only to the current session.
+
+`server` opens a serial device and listens for connections. `client` connects to that listener. These are editable profile names. The example uses Windows and loopback.
 
 ```json
 {
-  "autoStart": "board",
   "profiles": {
-    "board": {
+    "server": {
       "target": "COM3", "baudrate": 115200, "databits": 8,
       "parity": "none", "stopbits": 1, "flow": "none",
       "ip": "127.0.0.1", "port": 5000, "tls": true
     },
-    "viewer": { "ip": "127.0.0.1", "port": 5000, "tls": true }
+    "client": { "ip": "127.0.0.1", "port": 5000, "tls": true }
   }
 }
 ```
 
-Replace `COM3` with your device. Use `wio --profile viewer` in another terminal. Add more named profiles for other ports and run one process per profile. Use both ip and port for networking. With a serial target, ip selects the local address to bind. Without a target, ip selects the bridge to connect to. Use an IPv4 or unbracketed IPv6 address and an integer port from 1 to 65535. Omit both fields for local serial access. Optional fields include `reconnect` (default true), `localEcho` (default false), and `keyFile` (absolute path with `tls` enabled). Use forward slashes or escaped backslashes for Windows paths. For example, add `"keyFile": "C:/Users/sam/.ssh/wio/bridge.key"` for an existing shared key. Omit the field to use the default under `~/.ssh/wio/`. Keep key material outside the JSON file. The TLS transport uses a binary shared key, not an X.509 certificate.
+Replace `COM3` with your device. Run `wio --profile server`, then `wio --profile client` in another terminal. To start the server automatically, add `"autoStart": "server",` just before `"profiles"`. Add more named profiles for other ports and run one process per profile. Use both ip and port for networking. With a serial target, ip selects the local address to bind. Without a target, ip selects the bridge to connect to. Use an IPv4 or unbracketed IPv6 address and an integer port from 1 to 65535. Omit both fields for local serial access. Optional fields include `reconnect` (default true), `localEcho` (default false), and `keyFile` (absolute path with `tls` enabled). Use forward slashes or escaped backslashes for Windows paths. For example, add `"keyFile": "C:/Users/sam/.ssh/wio/bridge.key"` for an existing shared key. Omit the field to use the default under `~/.ssh/wio/`. Keep key material outside the JSON file. The TLS transport uses a binary shared key, not an X.509 certificate.
 
 Use `wio --settings FILE --profile NAME` to select another file. Explicit device and TCP commands bypass saved settings. Files support up to 32 profiles and 64 KiB. Use literal text with escaped quotes, slashes or backslashes. The v0.1.0 binaries predate profiles and protocol v2. Build from source until the next release.
 
 ### Run a bridge at boot
 
-Follow [Run a serial bridge at boot](docs/services.md) for Windows Services, systemd and macOS launchd. For Windows, run the curl script with `-ServiceProfile board` from elevated PowerShell 7.3 or later after configuring the board profile. Each service selects one named profile from a machine-wide settings file. It can run before login and reconnect when the adapter returns.
+Follow [Run a serial bridge at boot](docs/services.md) for Windows Services, systemd and macOS launchd. For Windows, run the curl script with `-ServiceProfile server` from elevated PowerShell 7.3 or later after configuring the server profile. Each service selects one named profile from a machine-wide settings file. It can run before login and reconnect when the adapter returns.
 
 ## Session controls
 

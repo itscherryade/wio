@@ -142,6 +142,72 @@ static bool apply_profile(struct profile *item, int *argc, char ***argv)
     return true;
 }
 
+// Create a template only for a bare invocation. Never replace an existing profile.
+static void create_settings(const char *home, const char *path)
+{
+#ifdef _WIN32
+#define STARTER_DEVICE "COM3"
+#elif defined(__APPLE__)
+#define STARTER_DEVICE "/dev/cu.usbserial-1234"
+#else
+#define STARTER_DEVICE "/dev/ttyUSB0"
+#endif
+    static const char text[] =
+        "{\n"
+        "  \"profiles\": {\n"
+        "    \"server\": {\n"
+        "      \"target\": \"" STARTER_DEVICE "\", \"baudrate\": 115200, \"databits\": 8,\n"
+        "      \"parity\": \"none\", \"stopbits\": 1, \"flow\": \"none\",\n"
+        "      \"ip\": \"127.0.0.1\", \"port\": 5000, \"tls\": true\n"
+        "    },\n"
+        "    \"client\": { \"ip\": \"127.0.0.1\", \"port\": 5000, \"tls\": true }\n"
+        "  }\n"
+        "}\n";
+#undef STARTER_DEVICE
+#ifdef _WIN32
+    char dir[MAX_PATH + 32];
+    const char *folders[] = {".config", ".config\\wio"};
+    for (int i = 0; i < 2; i++) {
+        snprintf(dir, sizeof dir, "%s\\%s", home, folders[i]);
+        if (!CreateDirectoryA(dir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) goto failed;
+        DWORD attr = GetFileAttributesA(dir);
+        if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_REPARSE_POINT)) goto failed;
+    }
+    HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        if (GetLastError() == ERROR_FILE_EXISTS) return;
+        goto failed;
+    }
+    DWORD wrote;
+    bool ok = WriteFile(file, text, sizeof text - 1, &wrote, NULL) && wrote == sizeof text - 1;
+    if (!CloseHandle(file) || !ok) goto failed;
+#else
+    int dir = open(home, O_DIRECTORY | O_RDONLY);
+    if (dir < 0) goto failed;
+    const char *folders[] = {".config", "wio"};
+    for (int i = 0; i < 2; i++) {
+        mkdirat(dir, folders[i], 0700);
+        int next = openat(dir, folders[i], O_DIRECTORY | O_RDONLY | O_NOFOLLOW);
+        close(dir);
+        if (next < 0) goto failed;
+        dir = next;
+    }
+    int fd = openat(dir, "settings.json", O_WRONLY | O_CREAT | O_EXCL, 0600);
+    int error = errno;
+    close(dir);
+    if (fd < 0) {
+        if (error == EEXIST) return;
+        goto failed;
+    }
+    bool ok = write_all(fd, text, sizeof text - 1);
+    if (close(fd) || !ok) goto failed;
+#endif
+    fprintf(stderr, "Created %s\n", path);
+    return;
+failed:
+    fprintf(stderr, "Could not create %s\n", path);
+}
+
 // Plain CLI invocations bypass saved state. Never read settings from the CWD.
 static bool load_settings(int *argc, char ***argv)
 {
@@ -168,6 +234,7 @@ static bool load_settings(int *argc, char ***argv)
 #endif
         if (len < 0 || (size_t)len >= sizeof default_path) return false;
         path = default_path;
+        if (*argc == 1) create_settings(home, path);
     }
     char resolved[4096];
 #ifdef _WIN32
