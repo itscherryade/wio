@@ -14,13 +14,59 @@
 #define MAX_PAYLOAD 8192
 #define KEY_BYTES 32
 #define HANDSHAKE_MS 8000
-enum frame_kind { SERIAL_BYTES = 1, MEMBERS = 2, ACTIVITY = 3 };
+enum frame_kind { SERIAL_BYTES = 1, MEMBERS = 2, ACTIVITY = 3, HELLO = 4 };
+
+#define NAME_SIZE 65
+#ifdef _WIN32
+#pragma comment(lib, "advapi32.lib")
+#else
+#include <pwd.h>
+#endif
+
+static bool name_char(unsigned char ch)
+{
+    return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+           (ch >= '0' && ch <= '9') || ch == '.' || ch == '_' || ch == '-';
+}
+
+static bool valid_name(const unsigned char *name, size_t n)
+{
+    bool separator = false;
+    if (!n || n >= NAME_SIZE) return false;
+    for (size_t i = 0; i < n; i++) {
+        if (name[i] == '@' && i && i + 1 < n && !separator) separator = true;
+        else if (!name_char(name[i])) return false;
+    }
+    return separator;
+}
+
+static const char *local_name(void)
+{
+    static char name[NAME_SIZE];
+    if (*name) return name;
+    char host[256] = {0};
+#ifdef _WIN32
+    char user[257] = {0};
+    DWORD len = sizeof user;
+    if (!GetUserNameA(user, &len)) user[0] = 0;
+#else
+    struct passwd *pw = getpwuid(geteuid());
+    const char *user = pw ? pw->pw_name : "";
+#endif
+    if (gethostname(host, sizeof host - 1)) host[0] = 0;
+    snprintf(name, sizeof name, "%.31s@%.32s", *user ? user : "user", *host ? host : "host");
+    for (char *c = name; *c; c++)
+        if (*c != '@' && !name_char((unsigned char)*c)) *c = '_';
+    if (!valid_name((unsigned char *)name, strlen(name))) memcpy(name, "user@host", 10);
+    return name;
+}
 
 struct channel {
     SOCKET socket;
     mbedtls_ssl_context ssl;
     ULONGLONG deadline;
-    bool authenticated, stalled;
+    bool authenticated, stalled, announced;
+    char name[NAME_SIZE];
     unsigned char id;
     ULONGLONG notify_after;
     unsigned char frame[3 + MAX_PAYLOAD];
@@ -89,7 +135,7 @@ static bool load_key(bool host, unsigned char *key)
 
 static bool configure_tls(mbedtls_ssl_config *cfg, int role, const unsigned char *key)
 {
-    static const unsigned char identity[] = "wio-console-v1";
+    static const unsigned char identity[] = "wio-console-v2";
     mbedtls_ssl_config_init(cfg);
     if (mbedtls_ssl_config_defaults(cfg, role, MBEDTLS_SSL_TRANSPORT_STREAM,
                                     MBEDTLS_SSL_PRESET_DEFAULT)) return false;
@@ -162,23 +208,11 @@ static struct channel *open_channel(SOCKET sock, const mbedtls_ssl_config *cfg)
     return c;
 }
 
-// Return 1 for completion, 0 for pending and -1 for a rejected connection.
-static int handshake(struct channel *c)
-{
-    if (c->authenticated) return 1;
-    if (GetTickCount64() >= c->deadline) return -1;
-    int rc = mbedtls_ssl_handshake(&c->ssl);
-    if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) return 0;
-    if (rc != 0) return -1;
-    c->authenticated = true;
-    return 1;
-}
-
 // Frames contain one type byte, a big-endian payload length, then binary data.
 // Drop a stalled peer instead of holding up the UART or replaying a partial write.
 static bool send_frame(struct channel *c, unsigned char type, const void *payload, size_t n)
 {
-    if (!c->authenticated || !n || n > MAX_PAYLOAD) return false;
+    if (!c->announced || !n || n > MAX_PAYLOAD) return false;
     unsigned char buf[3 + MAX_PAYLOAD];
     buf[0] = type;
     buf[1] = (unsigned char)(n >> 8);
@@ -189,7 +223,7 @@ static bool send_frame(struct channel *c, unsigned char type, const void *payloa
 
 static int read_frame(struct channel *c)
 {
-    if (!c->authenticated) return -1;
+    if (!c->announced) return -1;
     for (;;) {
         size_t need = 3;
         if (c->used >= 3) {
@@ -206,4 +240,26 @@ static int read_frame(struct channel *c)
         if (n <= 0) return -1;
         c->used += (size_t)n;
     }
+}
+
+// Both peers exchange printable labels before accepting serial data.
+static int handshake(struct channel *c)
+{
+    if (c->authenticated) return 1;
+    if (GetTickCount64() >= c->deadline) return -1;
+    if (!c->announced) {
+        int rc = mbedtls_ssl_handshake(&c->ssl);
+        if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) return 0;
+        if (rc != 0) return -1;
+        c->announced = true;
+        const char *name = local_name();
+        if (!send_frame(c, HELLO, name, strlen(name))) return -1;
+    }
+    int n = read_frame(c);
+    if (n <= 0) return n;
+    if (c->frame[0] != HELLO || !valid_name(c->frame + 3, (size_t)n)) return -1;
+    memcpy(c->name, c->frame + 3, (size_t)n);
+    c->name[n] = 0;
+    c->authenticated = true;
+    return 1;
 }

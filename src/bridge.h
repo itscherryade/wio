@@ -144,10 +144,15 @@ static void announce_members(void)
     while (membership_changed) {
         membership_changed = false;
         unsigned char count = 0;
+        memset(session_names, 0, sizeof session_names);
+        snprintf(session_names[0], NAME_SIZE, "%s", local_name());
+        for (int j = 0; j < peer_count; j++)
+            if (peers[j]->id) memcpy(session_names[peers[j]->id], peers[j]->name, NAME_SIZE);
         for (int i = 0; i < peer_count; i++) if (peers[i]->authenticated) count++;
         for (int i = peer_count - 1; i >= 0; i--) {
             struct channel *c = peers[i];
-            unsigned char data[] = {count, c->id};
+            unsigned char data[2 + sizeof session_names] = {count, c->id};
+            memcpy(data + 2, session_names, sizeof session_names);
             if (c->authenticated && !send_frame(c, MEMBERS, data, sizeof data)) drop_peer(i);
         }
         if (!membership_changed) status_count(count, 0);
@@ -180,8 +185,14 @@ static int client_read(struct channel *remote, char *data)
         memcpy(data, payload, (size_t)n);
         return n;
     case MEMBERS:
-        if (n != 2 || !payload[0] || payload[0] > MAX_PEERS ||
+        if (n != 2 + (int)sizeof session_names || !payload[0] || payload[0] > MAX_PEERS ||
             !payload[1] || payload[1] > MAX_PEERS) return -1;
+        for (int i = 0; i <= MAX_PEERS; i++) {
+            unsigned char *entry = payload + 2 + i * NAME_SIZE;
+            unsigned char *end = memchr(entry, 0, NAME_SIZE);
+            if (!end || (*entry && !valid_name(entry, (size_t)(end - entry)))) return -1;
+        }
+        memcpy(session_names, payload + 2, sizeof session_names);
         status_count(payload[0], payload[1]);
         return 0;
     case ACTIVITY:

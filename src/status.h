@@ -7,6 +7,15 @@ struct session_view {
 };
 
 static struct session_view view;
+static char session_names[MAX_PEERS + 1][NAME_SIZE];
+
+static void list_sessions(void)
+{
+    for (int i = 0; i <= MAX_PEERS; i++)
+        if (session_names[i][0]) fprintf(stderr, "\r\n%s %s%s", i ? "Client" : "Host",
+                                 session_names[i], i == view.self ? " (you)" : "");
+    fputs("\r\n", stderr);
+}
 static HANDLE display_handle;
 #ifdef _WIN32
 static DWORD display_mode;
@@ -76,7 +85,7 @@ static void status_draw(void)
         rows = columns = 0;
         return;
     }
-    char line[256], label[128], activity[48];
+    char line[320], label[240], activity[88];
     if (height != rows || width != columns) {
         // A saved cursor can be on the reserved row when a terminal starts
         // or shrinks. Explicitly enter the last scrolling row before output.
@@ -90,10 +99,8 @@ static void status_draw(void)
     if (!redraw) return;
     redraw = false;
     if (!view.expires) snprintf(activity, sizeof activity, "Idle");
-    else if (view.writer) snprintf(activity, sizeof activity, "Client #%d sending", view.writer);
-    else snprintf(activity, sizeof activity, "Host sending");
-    char name[24] = "Host";
-    if (view.self) snprintf(name, sizeof name, "Client #%d", view.self);
+    else snprintf(activity, sizeof activity, "%s sending", session_names[view.writer]);
+    const char *name = local_name();
     snprintf(label, sizeof label, " TCP %d/%d  |  %s  |  TLS 1.3  |  %s  |  Ctrl-T ?",
              view.count, MAX_PEERS, activity, name);
     snprintf(line, sizeof line, "\x1b" "7\033[%d;1H\033[%sm\033[2K%.*s\033[0m\x1b" "8",
@@ -114,8 +121,7 @@ static void status_alert(int writer)
     ULONGLONG now = GetTickCount64();
     if (writer != view.writer || now >= view.expires) {
         if (!display_handle) {
-            if (writer) fprintf(stderr, "Client #%d sending\n", writer);
-            else fputs("Host sending\n", stderr);
+            fprintf(stderr, "%s sending\n", session_names[writer]);
         }
         redraw = true;
     }

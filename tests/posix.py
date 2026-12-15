@@ -3,6 +3,7 @@ import fcntl
 import struct
 import termios
 import os
+import pwd
 import select
 import socket
 import subprocess
@@ -54,7 +55,7 @@ with tempfile.TemporaryDirectory() as home:
             expect(proc.stdout.fileno(), data)
         a.stdin.write(data)
         expect(master, data)
-        expect(b.stderr.fileno(), b"Client #1 sending")
+        expect(b.stderr.fileno(), f"{pwd.getpwuid(os.geteuid()).pw_name[:31]}@{socket.gethostname()[:32]} sending".encode())
         screen, tty = os.openpty()
         try:
             fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 8, 100, 0, 0))

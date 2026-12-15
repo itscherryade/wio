@@ -203,10 +203,11 @@ static int session(int fd, struct channel *remote)
                 if (command) {
                     command = false;
                     if (ch == 'q') return 0;
-                    if (ch == 'e') option.local_echo = !option.local_echo;
+                    if (ch == 'u' && (remote || option.socket)) list_sessions();
+                    else if (ch == 'e') option.local_echo = !option.local_echo;
                     else if (ch == 'b' && !remote) tcsendbreak(fd, 0);
                     else if (ch == 20) data[used++] = ch;
-                    else fputs("\r\nCtrl-T q quit, e echo, b serial break, Ctrl-T literal\r\n", stderr);
+                    else fputs("\r\nCtrl-T q quit, u users, e echo, b serial break, Ctrl-T literal\r\n", stderr);
                 } else if (ch == 20) command = true;
                 else data[used++] = ch;
             }
@@ -326,7 +327,7 @@ int main(int argc, char **argv)
         case 'n': option.no_reconnect = true; break;
         case 'e': option.local_echo = true; break;
         case 'l': choose(true, true); return 0;
-        case 'v': puts("wio (TLS 1.3, console protocol v1)"); return 0;
+        case 'v': puts("wio (TLS 1.3, console protocol v2)"); return 0;
         case 'h':
             puts("wio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
                  "    [-S inet:127.0.0.1:5000] [-n no-reconnect] [-e local-echo] [-l list]");

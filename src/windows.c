@@ -288,7 +288,7 @@ static int parse_args(int argc, char **argv)
             case 'e': option.local_echo = true; break;
             case 'l': exit(list_ports());
             case 'h': usage(); exit(0);
-            case 'v': puts("wio (TLS 1.3, console protocol v1, upstream 6fb3a64)"); exit(0);
+            case 'v': puts("wio (TLS 1.3, console protocol v2, upstream 6fb3a64)"); exit(0);
             default: return 0;
             }
         }
@@ -388,13 +388,14 @@ static enum result session(HANDLE port, struct channel *remote)
                 prefix = false;
                 DWORD status;
                 if (tcp && c != 0 && strchr("bmdr?", c)) {
-                    fprintf(stderr, "\r\nTCP: Ctrl-T then q quit, e echo, Ctrl-T literal\r\n");
+                    fprintf(stderr, "\r\nTCP: Ctrl-T then q quit, u users, e echo, Ctrl-T literal\r\n");
                     continue;
                 }
                 switch (c) {
+                case 'u': if (tcp || option.socket) list_sessions(); continue;
                 case 'q': return DONE;
                 case '?':
-                    fprintf(stderr, "\r\nCtrl-T then q quit, e echo, b break, d DTR, r RTS, m modem status, Ctrl-T literal\r\n");
+                    fprintf(stderr, "\r\nCtrl-T then q quit, u users, e echo, b break, d DTR, r RTS, m modem status, Ctrl-T literal\r\n");
                     continue;
                 case 'e': option.local_echo = !option.local_echo; continue;
                 case 'b':

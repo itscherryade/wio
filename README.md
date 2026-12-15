@@ -84,6 +84,7 @@ Press **Ctrl-T**, then the command key. Only the host controls the physical seri
 | --- | --- |
 | `?` / `q` | Show shortcuts / exit |
 | `e` | Toggle local echo |
+| `u` | List the host and connected clients as `username@hostname` |
 | `b` | Send a serial BREAK (250 ms on Windows) |
 | `d` / `r` | Windows only. Toggle DTR / RTS. Hardware flow control reserves RTS. |
 | `m` | Windows only. Report CTS, DSR, DCD and RI |
@@ -93,7 +94,7 @@ Press **Ctrl-T**, then the command key. Only the host controls the physical seri
 
 One host opens the serial port exclusively. Configure baud rate and flow control there. Up to eight clients can read and write the same console, including an already authenticated shell. Coordinate input during autoboot. Closing the host disconnects every client.
 
-Use wio v0.1.0 or later on both ends. The `tcp://` connection uses TLS 1.3 with a shared key. Preview 2, raw TCP and RFC 2217 clients are incompatible.
+Use matching protocol v2 builds on both ends. The v0.1.0 release uses protocol v1. The `tcp://` connection uses TLS 1.3 with a shared key. Preview 2, raw TCP and RFC 2217 clients are incompatible.
 
 ```mermaid
 graph LR
@@ -177,10 +178,10 @@ Anyone with the key can operate the console or impersonate the host. To revoke a
 Interactive sessions reserve the last terminal row for status. Console output scrolls above it, including after a resize. The first client should see `TCP 1/8`. Connect a second client and check that both show `TCP 2/8`. The host is excluded from the count.
 
 ```text
- TCP 3/8  |  Client #2 sending  |  TLS 1.3  |  Client #1  |  Ctrl-T ?
+ TCP 3/8  |  lee@lab sending  |  TLS 1.3  |  sam@desk  |  Ctrl-T ?
 ```
 
-The status row highlights another writer for two seconds. It does not lock input. Client numbers can be reused after disconnect. The alert contains no keystrokes, but the target may echo input to everyone. With redirected output, status goes to stderr and stdout carries device data.
+The status row highlights another writer for two seconds. It does not lock input. Names are self-reported labels, not proof of identity. Press **Ctrl-T** then **u** to list sessions. The alert contains no keystrokes, but the target may echo input to everyone. With redirected output, status goes to stderr and stdout carries device data.
 
 ## Troubleshooting
 
