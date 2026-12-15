@@ -128,7 +128,8 @@ with tempfile.TemporaryDirectory() as home:
             expect(master, b"uptime\r")
             expect(screen, b" sending")
             os.write(master, b"uptime\r\nboard ready\r\n")
-            expect(screen, b"\033[30;106m\033[Kuptime\033[39;49m")
+            name = f"{pwd.getpwuid(os.geteuid()).pw_name[:31]}@{socket.gethostname()[:32]}".encode()
+            expect(screen, b"\033[30;106m\r[1 " + name + b"] \033[Kuptime\033[39;49m")
             expect(a.stdout.fileno(), b"uptime\r\nboard ready\r\n")
             expect(screen, b"Idle")
             extra = []
@@ -146,8 +147,8 @@ with tempfile.TemporaryDirectory() as home:
                 os.write(master, cmd + b"\r\n")
                 bg = palette[slot]
                 color = f"\033[{97 if bg < 100 else 30};{bg}m".encode()
-                expect(screen, color + b"\rboard# \033[K" + cmd + b"\033[39;49m")
-            print("Eight full-row client colors passed")
+                expect(screen, color + f"\r[{slot+1} ".encode() + name + b"] board# \033[K" + cmd + b"\033[39;49m")
+            print("Eight full-row client colors and sender tags passed")
             for other in extra:
                 other.terminate()
                 other.wait(timeout=5)

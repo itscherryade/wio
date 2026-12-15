@@ -33,6 +33,7 @@ static int rows, columns;
 static char prompt[512];
 static unsigned prompt_len;
 static bool complex_line;
+static unsigned char tagged_slot;
 static bool redraw;
 
 static void display_write(const char *text)
@@ -57,6 +58,7 @@ static void status_end(void)
 #endif
     }
     rows = columns = 0;
+    tagged_slot = 0;
     prompt_len = 0;
     complex_line = false;
     view = (struct session_view){0};
