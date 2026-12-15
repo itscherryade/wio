@@ -78,7 +78,7 @@ If kernel messages reach the UART but no login prompt appears, check the userspa
 
 ## Start with saved settings
 
-Save `settings.json` under `%LOCALAPPDATA%\wio` on Windows or `~/.wio` on Linux and macOS. Create the directory privately first (mode `0700` on Unix). Run `wio` to open the profile named by `autoStart`. Omit that field to retain the picker. This example shares COM3 on loopback and defines a second client profile.
+Save [settings.json](examples/settings.json) as `~/.config/wio/settings.json` on Windows, Linux or macOS. Create the directory privately first (mode `0700` on Unix). Run `wio` to open the profile named by `autoStart`. Omit that field to retain the picker. This example shares COM3 on loopback and defines a second client profile.
 
 ```json
 {

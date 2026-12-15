@@ -41,8 +41,8 @@ with tempfile.TemporaryDirectory() as home:
         address = "127.0.0.1:%d" % sock.getsockname()[1]
     try:
         target = "tcp://" + address
-        directory = home + "/.wio"
-        os.mkdir(directory, 0o700)
+        directory = home + "/.config/wio"
+        os.makedirs(directory, 0o700)
         config = directory + "/settings.json"
         with open(config, "w") as file:
             json.dump({"autoStart": "host", "profiles": {

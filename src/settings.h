@@ -158,13 +158,13 @@ static bool load_settings(int *argc, char ***argv)
     if (!path) {
 #ifdef _WIN32
         char home[MAX_PATH];
-        if (SHGetFolderPathA(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, home) != S_OK)
+        if (SHGetFolderPathA(NULL, CSIDL_PROFILE, NULL, SHGFP_TYPE_CURRENT, home) != S_OK)
             return *argc == 1;
-        int len = snprintf(default_path, sizeof default_path, "%s\\wio\\settings.json", home);
+        int len = snprintf(default_path, sizeof default_path, "%s\\.config\\wio\\settings.json", home);
 #else
         const char *home = getenv("HOME");
         if (!home || *home != '/') return *argc == 1;
-        int len = snprintf(default_path, sizeof default_path, "%s/.wio/settings.json", home);
+        int len = snprintf(default_path, sizeof default_path, "%s/.config/wio/settings.json", home);
 #endif
         if (len < 0 || (size_t)len >= sizeof default_path) return false;
         path = default_path;
