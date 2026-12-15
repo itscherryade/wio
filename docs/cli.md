@@ -46,7 +46,7 @@ The short forms `inet:5000` and `inet6:5000` listen on all interfaces of that ad
 
 The `tcp://` target uses plaintext wio frames by default. Set `-T` or `--tls` on both host and client for TLS 1.3. Both peers must use protocol v2. Raw TCP, RFC 2217 and Preview 2 clients are incompatible. Up to eight clients share the same read/write console. The host is excluded from that count.
 
-The TLS host creates a 32-byte key at `%LOCALAPPDATA%\wio\bridge.key` on Windows or `~/.wio/bridge.key` on Linux and macOS. Transfer the key privately. Set `WIO_KEY_FILE` to the absolute path of an existing key to override the default. On Linux and macOS, use file mode `0600`. Anyone with the key can operate the console or impersonate a host. See the [security policy](../SECURITY.md).
+The TLS host creates a 32-byte key at `%USERPROFILE%\.ssh\wio\bridge.key` on Windows or `~/.ssh/wio/bridge.key` on Linux and macOS. Transfer the key privately. Set `WIO_KEY_FILE` to the absolute path of an existing key to override the default. On Linux and macOS, use file mode `0600`. Anyone with the key can operate the console or impersonate a host. See the [security policy](../SECURITY.md).
 
 ## Other options
 

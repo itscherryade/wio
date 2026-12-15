@@ -84,9 +84,17 @@ static bool load_key(bool host, unsigned char *key)
             close(parent);
             return false;
         }
-        if (host) mkdirat(parent, ".wio", 0700);
-        int dir = openat(parent, ".wio", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+        if (host) mkdirat(parent, ".ssh", 0700);
+        int ssh = openat(parent, ".ssh", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
         close(parent);
+        if (ssh < 0) return false;
+        if (fstat(ssh, &info) || info.st_uid != geteuid() || (info.st_mode & 022)) {
+            close(ssh);
+            return false;
+        }
+        if (host) mkdirat(ssh, "wio", 0700);
+        int dir = openat(ssh, "wio", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+        close(ssh);
         if (dir < 0) return false;
         if (fstat(dir, &info) || info.st_uid != geteuid() || (info.st_mode & 077)) {
             close(dir);
@@ -359,7 +367,7 @@ int main(int argc, char **argv)
         unsigned char key[KEY_BYTES];
         bool ok = load_key(!tcp, key) && init_tls(key);
         mbedtls_platform_zeroize(key, sizeof key);
-        if (!ok) { fputs("Check WIO_KEY_FILE or ~/.wio/bridge.key (32 bytes, mode 600)\n", stderr); return 2; }
+        if (!ok) { fputs("Check WIO_KEY_FILE or ~/.ssh/wio/bridge.key (32 bytes, mode 600)\n", stderr); return 2; }
     }
     signal(SIGPIPE, SIG_IGN);
     struct sigaction action = {0};

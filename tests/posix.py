@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as home:
         expect(plain.stderr.fileno(), b"Connected")
         peer = saved("--settings", config, "--profile", "remote")
         expect(peer.stderr.fileno(), b"1/8")
-        assert not os.path.exists(home + "/.wio/bridge.key")
+        assert not os.path.exists(home + "/.ssh/wio/bridge.key")
         peer.stdin.write(bytes(range(256)))
         expect(master, bytes(range(256)))
         os.write(master, b"plain reply")
@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as home:
             address = "127.0.0.1:%d" % sock.getsockname()[1]
         host = start(path, "--tls", "-S", "inet:" + address)
         expect(host.stderr.fileno(), b"Connected")
-        key = home + "/.wio/bridge.key"
+        key = home + "/.ssh/wio/bridge.key"
         assert os.stat(key).st_mode & 0o777 == 0o600
         target = "tcp://" + address
         wrong = start(target)

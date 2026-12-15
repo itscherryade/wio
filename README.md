@@ -94,7 +94,7 @@ Save [settings.json](examples/settings.json) as `~/.config/wio/settings.json` on
 }
 ```
 
-Replace `COM3` with your device. Use `wio --profile viewer` in another terminal. Add more named profiles for other ports and run one process per profile. Use both ip and port for networking. With a serial target, ip selects the local address to bind. Without a target, ip selects the bridge to connect to. Use an IPv4 or unbracketed IPv6 address and an integer port from 1 to 65535. Omit both fields for local serial access. Optional fields include `reconnect` (default true), `localEcho` (default false), and `keyFile` (absolute path with `tls` enabled). Use forward slashes or escaped backslashes for Windows paths. Keep keys outside the JSON file.
+Replace `COM3` with your device. Use `wio --profile viewer` in another terminal. Add more named profiles for other ports and run one process per profile. Use both ip and port for networking. With a serial target, ip selects the local address to bind. Without a target, ip selects the bridge to connect to. Use an IPv4 or unbracketed IPv6 address and an integer port from 1 to 65535. Omit both fields for local serial access. Optional fields include `reconnect` (default true), `localEcho` (default false), and `keyFile` (absolute path with `tls` enabled). Use forward slashes or escaped backslashes for Windows paths. For example, add `"keyFile": "C:/Users/sam/.ssh/wio/bridge.key"` for an existing shared key. Omit the field to use the default under `~/.ssh/wio/`. Keep key material outside the JSON file. The TLS transport uses a binary shared key, not an X.509 certificate.
 
 Use `wio --settings FILE --profile NAME` to select another file. Explicit device and TCP commands bypass saved settings. Files support up to 32 profiles and 64 KiB. Use literal text with escaped quotes, slashes or backslashes. The v0.1.0 binaries predate profiles and protocol v2. Build from source until the next release.
 
@@ -179,7 +179,7 @@ For a 1.5 Mbaud UART, add `-b 1500000` on the host. Keep the host running.
 
 For a trusted isolated network, omit `--tls` on the host and run `wio tcp://192.168.1.100:5000` on the client. The encrypted examples below use the shared key.
 
-When using `--tls`, the host generates a 32-byte key at `%LOCALAPPDATA%\wio\bridge.key` on Windows or `~/.wio/bridge.key` on Linux and macOS. Transfer that file privately to the client as `lab.key` in the user’s home directory. Keep the file binary and restrict access to its owner.
+When using `--tls`, the host generates a 32-byte key at `%USERPROFILE%\.ssh\wio\bridge.key` on Windows or `~/.ssh/wio/bridge.key` on Linux and macOS. Transfer that file privately to the client as `lab.key` in the user’s home directory. Keep the file binary and restrict access to its owner.
 
 **Linux or macOS client**
 

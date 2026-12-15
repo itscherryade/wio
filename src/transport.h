@@ -87,14 +87,17 @@ static bool load_key(bool host, unsigned char *key)
     DWORD n = GetEnvironmentVariableW(L"WIO_KEY_FILE", supplied, _countof(supplied));
     if (n >= _countof(supplied)) return false;
     if (!n) {
-        if (SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, local) != S_OK)
+        if (SHGetFolderPathW(NULL, CSIDL_PROFILE, NULL, SHGFP_TYPE_CURRENT, local) != S_OK)
             return false;
-        if (wcscat_s(local, _countof(local), L"\\wio")) return false;
-        if (host && !CreateDirectoryW(local, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
-            return false;
-        DWORD attr = GetFileAttributesW(local);
-        if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY) ||
-            (attr & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+        const wchar_t *parts[] = {L"\\.ssh", L"\\wio"};
+        for (int i = 0; i < 2; i++) {
+            if (wcscat_s(local, _countof(local), parts[i])) return false;
+            if (host && !CreateDirectoryW(local, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
+                return false;
+            DWORD attr = GetFileAttributesW(local);
+            if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY) ||
+                (attr & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+        }
         if (wcscat_s(local, _countof(local), L"\\bridge.key")) return false;
     }
 
@@ -113,7 +116,7 @@ static bool load_key(bool host, unsigned char *key)
             bool ok = BCryptGenRandom(NULL, key, KEY_BYTES, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0 &&
                       WriteFile(created, key, KEY_BYTES, &wrote, NULL) && wrote == KEY_BYTES;
             CloseHandle(created);
-            if (ok) fprintf(stderr, "Created shared key in %%LOCALAPPDATA%%\\wio\\bridge.key\n");
+            if (ok) fprintf(stderr, "Created shared key in %%USERPROFILE%%\\.ssh\\wio\\bridge.key\n");
             return ok;
         }
         if (GetLastError() != ERROR_FILE_EXISTS) return false;

@@ -581,7 +581,7 @@ int main(int argc, char **argv)
         bool ok = load_key(option.socket != NULL, key) && init_tls(key);
         SecureZeroMemory(key, sizeof key);
         if (!ok) {
-            fprintf(stderr, "TLS setup failed. Check WIO_KEY_FILE or %%LOCALAPPDATA%%\\wio\\bridge.key (32 binary bytes).\n");
+            fprintf(stderr, "TLS setup failed. Check WIO_KEY_FILE or %%USERPROFILE%%\\.ssh\\wio\\bridge.key (32 binary bytes).\n");
             WSACleanup();
             return 1;
         }
