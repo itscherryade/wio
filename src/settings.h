@@ -37,18 +37,19 @@ static char *read_string(void)
     return *start ? start : NULL;
 }
 
-enum field { CFG_TARGET, CFG_LISTEN, CFG_KEY_FILE, CFG_PARITY, CFG_FLOW, CFG_BAUD, CFG_DATA_BITS, CFG_STOP_BITS,
-             CFG_TLS, CFG_ECHO, CFG_RECONNECT, CFG_FIELD_COUNT };
+enum field { CFG_TARGET, CFG_LISTEN, CFG_KEY_FILE, CFG_PARITY, CFG_FLOW, CFG_IP, CFG_BAUD, CFG_DATA_BITS, CFG_STOP_BITS,
+             CFG_PORT, CFG_TLS, CFG_ECHO, CFG_RECONNECT, CFG_FIELD_COUNT };
 struct profile {
     char *name;
     char *value[CFG_FIELD_COUNT];
-    char numbers[3][11];
+    char numbers[4][11];
+    char endpoint_text[80];
 };
 
 static bool read_profile(struct profile *item)
 {
-    static const char *const fields[] = {"target", "listen", "keyFile", "parity", "flow",
-        "baudrate", "databits", "stopbits", "tls", "localEcho", "reconnect"};
+    static const char *const fields[] = {"target", "listen", "keyFile", "parity", "flow", "ip",
+        "baudrate", "databits", "stopbits", "port", "tls", "localEcho", "reconnect"};
     if (!take_token('{')) return false;
     do {
         char *key = read_string();
@@ -77,7 +78,22 @@ static bool read_profile(struct profile *item)
         } else return false;
     } while (take_token(','));
     char **v = item->value;
-    if (!take_token('}') || !v[CFG_TARGET] || v[CFG_TARGET][0] == '-') return false;
+    if (!take_token('}')) return false;
+    if (v[CFG_IP] || v[CFG_PORT]) {
+        const char *ip = v[CFG_IP], *port = v[CFG_PORT];
+        if (!ip || !port || strlen(port) > 5 || atoi(port) > 65535 || v[CFG_LISTEN]) return false;
+        bool host = v[CFG_TARGET] != NULL;
+        if (host && !strncmp(v[CFG_TARGET], "tcp://", 6)) return false;
+        bool ipv6 = strchr(ip, ':') != NULL;
+        struct in6_addr binary;
+        if (inet_pton(ipv6 ? AF_INET6 : AF_INET, ip, &binary) != 1) return false;
+        const char *prefix = host ? (ipv6 ? "inet6:" : "inet:") : "tcp://";
+        int len = snprintf(item->endpoint_text, sizeof item->endpoint_text,
+                           ipv6 ? "%s[%s]:%s" : "%s%s:%s", prefix, ip, port);
+        if (len < 0 || (size_t)len >= sizeof item->endpoint_text) return false;
+        v[host ? CFG_LISTEN : CFG_TARGET] = item->endpoint_text;
+    }
+    if (!v[CFG_TARGET] || v[CFG_TARGET][0] == '-') return false;
     if (v[CFG_KEY_FILE] && (!v[CFG_TLS] || strcmp(v[CFG_TLS], "true"))) return false;
     return true;
 }
@@ -104,7 +120,7 @@ static bool apply_profile(struct profile *item, int *argc, char ***argv)
     int n = 0;
     profile_args[n++] = (*argv)[0];
     profile_args[n++] = v[CFG_TARGET];
-    static char *const flags[] = {NULL, "-S", NULL, "-p", "-f", "-b", "-d", "-s"};
+    static char *const flags[] = {NULL, "-S", NULL, "-p", "-f", NULL, "-b", "-d", "-s"};
     for (int i = CFG_LISTEN; i <= CFG_STOP_BITS; i++) {
         if (!flags[i] || !v[i]) continue;
         profile_args[n++] = flags[i];

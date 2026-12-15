@@ -46,9 +46,9 @@ with tempfile.TemporaryDirectory() as home:
         config = directory + "/settings.json"
         with open(config, "w") as file:
             json.dump({"autoStart": "host", "profiles": {
-                "host": {"target": path, "listen": "inet:" + address, "baudrate": 115200,
+                "host": {"target": path, "ip": "127.0.0.1", "port": int(address.split(":")[1]), "baudrate": 115200,
                          "parity": "none", "stopbits": 1, "databits": 8, "flow": "none"},
-                "remote": {"target": target, "reconnect": False}}}, file)
+                "remote": {"ip": "127.0.0.1", "port": int(address.split(":")[1]), "reconnect": False}}}, file)
 
         def saved(*args):
             child = subprocess.Popen([sys.argv[1], *args], stdin=subprocess.PIPE,
@@ -68,6 +68,12 @@ with tempfile.TemporaryDirectory() as home:
         for proc in (peer, plain):
             proc.terminate()
             proc.wait(timeout=5)
+        children.clear()
+        for fields in ({"ip": "::1"}, {"port": 5000}, {"ip": "bad", "port": 12},
+                       {"ip": "::1", "port": "12"}, {"ip": "::1", "port": 65536}):
+            with open(config, "w") as file:
+                json.dump({"autoStart": "bad", "profiles": {"bad": fields}}, file)
+            assert saved().wait(timeout=3) == 2
         children.clear()
         for invalid in ('{}', '{"profiles":{}}', '{"profiles":{"host":{"target":"-h"}}}',
                         '{"autoStart":"x","profiles":{"x":{"target":"COM1","tls":1}}}'):

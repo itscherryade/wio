@@ -87,14 +87,14 @@ Save `settings.json` under `%LOCALAPPDATA%\wio` on Windows or `~/.wio` on Linux 
     "board": {
       "target": "COM3", "baudrate": 115200, "databits": 8,
       "parity": "none", "stopbits": 1, "flow": "none",
-      "listen": "inet:127.0.0.1:5000", "tls": true
+      "ip": "127.0.0.1", "port": 5000, "tls": true
     },
-    "viewer": { "target": "tcp://127.0.0.1:5000", "tls": true }
+    "viewer": { "ip": "127.0.0.1", "port": 5000, "tls": true }
   }
 }
 ```
 
-Replace `COM3` with your device. Use `wio --profile viewer` in another terminal. Add more named profiles for other ports and run one process per profile. Omit `listen` for a local session. Optional fields include `reconnect` (default true), `localEcho` (default false), and `keyFile` (absolute path with `tls` enabled). Use forward slashes or escaped backslashes for Windows paths. Keep keys outside the JSON file.
+Replace `COM3` with your device. Use `wio --profile viewer` in another terminal. Add more named profiles for other ports and run one process per profile. Use both ip and port for networking. With a serial target, ip selects the local address to bind. Without a target, ip selects the bridge to connect to. Use an IPv4 or unbracketed IPv6 address and an integer port from 1 to 65535. Omit both fields for local serial access. Optional fields include `reconnect` (default true), `localEcho` (default false), and `keyFile` (absolute path with `tls` enabled). Use forward slashes or escaped backslashes for Windows paths. Keep keys outside the JSON file.
 
 Use `wio --settings FILE --profile NAME` to select another file. Explicit device and TCP commands bypass saved settings. Files support up to 32 profiles and 64 KiB. Use literal text with escaped quotes, slashes or backslashes. The v0.1.0 binaries predate profiles and protocol v2. Build from source until the next release.
 
