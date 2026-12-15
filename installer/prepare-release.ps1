@@ -6,16 +6,13 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $zip = "wio-x64-$($Revision.Substring(0,12)).zip"
-$files = @('wio-setup-x64.exe', $zip)
+$files = @($zip)
 $manifest = Get-Content (Join-Path $Artifact SHA256SUMS.txt)
 foreach ($file in $files) {
     $hash = (Get-FileHash -LiteralPath (Join-Path $Artifact $file)).Hash
     if ($manifest -notcontains "$hash  $file") { throw "Checksum mismatch for $file" }
 }
 $destination = New-Item -ItemType Directory -Path $OutputDirectory
-foreach ($file in $files) {
-    Copy-Item -LiteralPath (Join-Path $Artifact $file) -Destination $destination.FullName
-}
 $stage = Join-Path $env:TEMP "wio-$([guid]::NewGuid())"
 Expand-Archive -LiteralPath (Join-Path $Artifact $zip) -DestinationPath $stage
 $bundle = Join-Path $stage ([IO.Path]::GetFileNameWithoutExtension($zip))

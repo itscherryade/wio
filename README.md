@@ -12,15 +12,11 @@ Install wio on the computer attached to the board and on any remote workstations
 
 ### Windows x64
 
-**[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio.exe)
+Run in PowerShell. The script installs the Windows runtime and updates your PATH.
 
-Or install from PowerShell with one command.
-
-```powershell
-irm https://raw.githubusercontent.com/itscherryade/wio/main/install.ps1 | iex
-```
-
-For portable use, run `.\wio.exe` from the download directory.
+~~~powershell
+$script = curl.exe -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.ps1; if ($LASTEXITCODE -eq 0) { & ([scriptblock]::Create($script -join [Environment]::NewLine)) }
+~~~
 
 ### Linux and macOS
 
