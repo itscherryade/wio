@@ -235,7 +235,7 @@ static int connect_once(const char *target, bool tcp)
         while (!stopping && !(state = handshake(remote))) usleep(5000);
         if (state != 1) {
             close_channel(remote);
-            fputs("TLS handshake failed. Check the key and protocol version.\n", stderr);
+            fputs("Handshake failed. Check --tls, key and version on both ends.\n", stderr);
             return 2;
         }
     } else {
@@ -308,14 +308,14 @@ int main(int argc, char **argv)
         {"baudrate",1,0,'b'}, {"databits",1,0,'d'}, {"stopbits",1,0,'s'},
         {"parity",1,0,'p'}, {"flow",1,0,'f'}, {"socket",1,0,'S'},
         {"no-reconnect",0,0,'n'}, {"local-echo",0,0,'e'}, {"list",0,0,'l'},
-        {"help",0,0,'h'}, {"version",0,0,'v'}, {0}
+        {"tls",0,0,'T'}, {"help",0,0,'h'}, {"version",0,0,'v'}, {0}
     };
     bool serial = false;
     char *target = NULL;
     // BSD getopt stops at the first positional argument.
     if (argc > 1 && argv[1][0] != '-') { target = argv[1]; argv++; argc--; }
     int ch;
-    while ((ch = getopt_long(argc, argv, "b:d:s:p:f:S:nelhv", flags, NULL)) != -1) {
+    while ((ch = getopt_long(argc, argv, "b:d:s:p:f:S:Tnelhv", flags, NULL)) != -1) {
         if (strchr("bdspfS", ch)) serial = true;
         switch (ch) {
         case 'b': option_string_to_integer(optarg, &option.baudrate, "baudrate", 1, INT_MAX); break;
@@ -323,6 +323,7 @@ int main(int argc, char **argv)
         case 's': option_string_to_integer(optarg, &option.stopbits, "stopbits", 1, 2); break;
         case 'p': option_parse_parity(optarg, &option.parity); break;
         case 'f': option_parse_flow(optarg, &option.flow); break;
+        case 'T': use_tls = true; break;
         case 'S': option.socket = optarg; break;
         case 'n': option.no_reconnect = true; break;
         case 'e': option.local_echo = true; break;
@@ -330,7 +331,7 @@ int main(int argc, char **argv)
         case 'v': puts("wio (TLS 1.3, console protocol v2)"); return 0;
         case 'h':
             puts("wio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
-                 "    [-S inet:127.0.0.1:5000] [-n no-reconnect] [-e local-echo] [-l list]");
+                 "    [-T --tls] [TCP defaults to plaintext] [-S inet:127.0.0.1:5000] [-n no-reconnect] [-e local-echo] [-l list]");
             return 0;
         default: return 2;
         }
@@ -347,7 +348,9 @@ int main(int argc, char **argv)
 #ifndef __APPLE__
     if (!speed()) { fputs("Unsupported baud rate\n", stderr); return 2; }
 #endif
-    if (tcp || option.socket) {
+    if ((tcp || option.socket) && !use_tls)
+        fputs("WARNING: plaintext TCP, no authentication. Use --tls on both ends.\n", stderr);
+    if ((tcp || option.socket) && use_tls) {
         unsigned char key[KEY_BYTES];
         bool ok = load_key(!tcp, key) && init_tls(key);
         mbedtls_platform_zeroize(key, sizeof key);
@@ -376,6 +379,6 @@ int main(int argc, char **argv)
         fputs("Retrying in one second. Ctrl-C to exit.\n", stderr);
         sleep(1);
     }
-    if (tcp || option.socket) free_tls();
+    if ((tcp || option.socket) && use_tls) free_tls();
     return stopping ? 0 : result;
 }

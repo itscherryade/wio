@@ -11,6 +11,7 @@
 #include <mbedtls/entropy.h>
 #include <psa/crypto.h>
 
+static bool use_tls;
 #define MAX_PAYLOAD 8192
 #define KEY_BYTES 32
 #define HANDSHAKE_MS 8000
@@ -200,11 +201,11 @@ static struct channel *open_channel(SOCKET sock, const mbedtls_ssl_config *cfg)
 #else
     int nonblocking = 1;
 #endif
-    if (ioctlsocket(sock, FIONBIO, &nonblocking) || mbedtls_ssl_setup(&c->ssl, cfg)) {
+    if (ioctlsocket(sock, FIONBIO, &nonblocking) || (use_tls && mbedtls_ssl_setup(&c->ssl, cfg))) {
         close_channel(c);
         return NULL;
     }
-    mbedtls_ssl_set_bio(&c->ssl, &c->socket, tls_send, tls_recv, NULL);
+    if (use_tls) mbedtls_ssl_set_bio(&c->ssl, &c->socket, tls_send, tls_recv, NULL);
     return c;
 }
 
@@ -218,6 +219,7 @@ static bool send_frame(struct channel *c, unsigned char type, const void *payloa
     buf[1] = (unsigned char)(n >> 8);
     buf[2] = (unsigned char)n;
     memcpy(buf + 3, payload, n);
+    if (!use_tls) return tls_send(&c->socket, buf, n + 3) == (int)(n + 3);
     return mbedtls_ssl_write(&c->ssl, buf, n + 3) == (int)(n + 3);
 }
 
@@ -229,13 +231,15 @@ static int read_frame(struct channel *c)
         if (c->used >= 3) {
             size_t len = (size_t)c->frame[1] * 256 + c->frame[2];
             if (!len || len > MAX_PAYLOAD) return -1;
+            if (!c->authenticated && (c->frame[0] != HELLO || len >= NAME_SIZE)) return -1;
             need += len;
             if (c->used == need) {
                 c->used = 0;
                 return (int)len;
             }
         }
-        int n = mbedtls_ssl_read(&c->ssl, c->frame + c->used, need - c->used);
+        int n = !use_tls ? tls_recv(&c->socket, c->frame + c->used, need - c->used) :
+                mbedtls_ssl_read(&c->ssl, c->frame + c->used, need - c->used);
         if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE) return 0;
         if (n <= 0) return -1;
         c->used += (size_t)n;
@@ -248,7 +252,7 @@ static int handshake(struct channel *c)
     if (c->authenticated) return 1;
     if (GetTickCount64() >= c->deadline) return -1;
     if (!c->announced) {
-        int rc = mbedtls_ssl_handshake(&c->ssl);
+        int rc = use_tls ? mbedtls_ssl_handshake(&c->ssl) : 0;
         if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) return 0;
         if (rc != 0) return -1;
         c->announced = true;

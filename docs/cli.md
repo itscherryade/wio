@@ -1,6 +1,6 @@
 # wio command reference
 
-[wio](../README.md) is a serial terminal for Windows, Linux and macOS. A local session opens one serial device. A host also listens for encrypted TCP connections. A client connects to the host without opening a local serial port.
+[wio](../README.md) is a serial terminal for Windows, Linux and macOS. A local session opens one serial device. A host also listens for TCP connections. A client connects to the host without opening a local serial port.
 
 ## Choose a connection
 
@@ -44,9 +44,9 @@ The short forms `inet:5000` and `inet6:5000` listen on all interfaces of that ad
 
 ### Authentication and compatibility
 
-The `tcp://` target uses wio framing over TLS 1.3. Raw TCP, RFC 2217 and Preview 2 clients are incompatible. Up to eight clients share the same read/write console. The host is excluded from that count.
+The `tcp://` target uses plaintext wio frames by default. Set `-T` or `--tls` on both host and client for TLS 1.3. Both peers must use protocol v2. Raw TCP, RFC 2217 and Preview 2 clients are incompatible. Up to eight clients share the same read/write console. The host is excluded from that count.
 
-The host creates a 32-byte key at `%LOCALAPPDATA%\wio\bridge.key` on Windows or `~/.wio/bridge.key` on Linux and macOS. Transfer the key privately. Set `WIO_KEY_FILE` to the absolute path of an existing key to override the default. On Linux and macOS, use file mode `0600`. Anyone with the key can operate the console or impersonate a host. See the [security policy](../SECURITY.md).
+The TLS host creates a 32-byte key at `%LOCALAPPDATA%\wio\bridge.key` on Windows or `~/.wio/bridge.key` on Linux and macOS. Transfer the key privately. Set `WIO_KEY_FILE` to the absolute path of an existing key to override the default. On Linux and macOS, use file mode `0600`. Anyone with the key can operate the console or impersonate a host. See the [security policy](../SECURITY.md).
 
 ## Other options
 

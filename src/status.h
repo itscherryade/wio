@@ -101,8 +101,8 @@ static void status_draw(void)
     if (!view.expires) snprintf(activity, sizeof activity, "Idle");
     else snprintf(activity, sizeof activity, "%s sending", session_names[view.writer]);
     const char *name = local_name();
-    snprintf(label, sizeof label, " TCP %d/%d  |  %s  |  TLS 1.3  |  %s  |  Ctrl-T ?",
-             view.count, MAX_PEERS, activity, name);
+    snprintf(label, sizeof label, " TCP %d/%d  |  %s  |  %s  |  %s  |  Ctrl-T ?",
+             view.count, MAX_PEERS, use_tls ? "TLS 1.3" : "PLAINTEXT", activity, name);
     snprintf(line, sizeof line, "\x1b" "7\033[%d;1H\033[%sm\033[2K%.*s\033[0m\x1b" "8",
              rows, view.expires ? "30;103" : "97;44", columns - 1, label);
     display_write(line);

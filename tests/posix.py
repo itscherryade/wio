@@ -39,14 +39,34 @@ with tempfile.TemporaryDirectory() as home:
         sock.bind(("127.0.0.1", 0))
         address = "127.0.0.1:%d" % sock.getsockname()[1]
     try:
-        host = start(path, "-S", "inet:" + address)
+        target = "tcp://" + address
+        plain = start(path, "-S", "inet:" + address)
+        expect(plain.stderr.fileno(), b"Connected")
+        peer = start(target)
+        expect(peer.stderr.fileno(), b"1/8")
+        assert not os.path.exists(home + "/.wio/bridge.key")
+        peer.stdin.write(bytes(range(256)))
+        expect(master, bytes(range(256)))
+        os.write(master, b"plain reply")
+        expect(peer.stdout.fileno(), b"plain reply")
+        for proc in (peer, plain):
+            proc.terminate()
+            proc.wait(timeout=5)
+        children.clear()
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            address = "127.0.0.1:%d" % sock.getsockname()[1]
+        host = start(path, "--tls", "-S", "inet:" + address)
         expect(host.stderr.fileno(), b"Connected")
         key = home + "/.wio/bridge.key"
         assert os.stat(key).st_mode & 0o777 == 0o600
         target = "tcp://" + address
-        a = start(target)
+        wrong = start(target)
+        assert wrong.wait(timeout=10) != 0
+        children.remove(wrong)
+        a = start("--tls", target)
         expect(a.stderr.fileno(), b"1/8")
-        b = start(target)
+        b = start("--tls", target)
         expect(b.stderr.fileno(), b"2/8")
         expect(a.stderr.fileno(), b"2/8")
         data = bytes(range(256))
@@ -59,7 +79,7 @@ with tempfile.TemporaryDirectory() as home:
         screen, tty = os.openpty()
         try:
             fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 8, 100, 0, 0))
-            console = subprocess.Popen([sys.argv[1], "-n", target], stdin=tty, stdout=tty, stderr=tty)
+            console = subprocess.Popen([sys.argv[1], "-n", "--tls", target], stdin=tty, stdout=tty, stderr=tty)
             children.append(console)
             expect(screen, b"\033[1;7r\033[7;1H")
             expect(a.stderr.fileno(), b"3/8")
@@ -76,14 +96,14 @@ with tempfile.TemporaryDirectory() as home:
         assert start(key).wait(timeout=5) == 2
         os.environ["WIO_KEY_FILE"] = home + "/link"
         os.symlink(key, home + "/link")
-        assert start(target).wait(timeout=5) == 2
+        assert start("--tls", target).wait(timeout=5) == 2
         os.environ["WIO_KEY_FILE"] = key
         os.chmod(key, 0o644)
-        assert start(target).wait(timeout=5) != 0
+        assert start("--tls", target).wait(timeout=5) != 0
         os.chmod(key, 0o600)
         with open(key, "wb") as f:
             f.write(os.urandom(32))
-        assert start(target).wait(timeout=10) != 0
+        assert start("--tls", target).wait(timeout=10) != 0
         b.terminate()
         expect(a.stderr.fileno(), b"1/8")
         print("Serial, TLS, key checks, membership and writer alerts passed")

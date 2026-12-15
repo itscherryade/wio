@@ -2,7 +2,7 @@
 
 **wio** is a cross-platform serial terminal based on [tio](https://github.com/tio/tio) for embedded Linux bring-up. Open a Windows COM port or a Linux or macOS TTY to capture U-Boot output, follow kernel startup and reach the serial login prompt.
 
-For remote debugging, wio can share one USB-to-UART or RS-232 adapter over TCP with TLS 1.3. Up to eight wio clients can read and write the same console. Any supported platform can host or join a session.
+For remote debugging, wio can share one USB-to-UART or RS-232 adapter over TCP with optional TLS 1.3. Up to eight wio clients can read and write the same console. Any supported platform can host or join a session.
 
 [Install wio](#install-from-the-shell) · [Open a serial port](#bring-up-a-board) · [Share a UART over TCP](#share-a-lab-uart-over-tcp) · [Command reference](docs/cli.md) · [Troubleshooting](#troubleshooting)
 
@@ -94,14 +94,14 @@ Press **Ctrl-T**, then the command key. Only the host controls the physical seri
 
 One host opens the serial port exclusively. Configure baud rate and flow control there. Up to eight clients can read and write the same console, including an already authenticated shell. Coordinate input during autoboot. Closing the host disconnects every client.
 
-Use matching protocol v2 builds on both ends. The v0.1.0 release uses protocol v1. The `tcp://` connection uses TLS 1.3 with a shared key. Preview 2, raw TCP and RFC 2217 clients are incompatible.
+Use matching protocol v2 builds on both ends. The v0.1.0 release uses protocol v1. **TCP is plaintext and unauthenticated by default.** Anyone who can reach a plaintext listener can read and write the UART. Use `--tls` on both ends for encrypted traffic. There is no automatic downgrade. Preview 2, raw TCP and RFC 2217 clients are incompatible.
 
 ```mermaid
 graph LR
     device(["Target UART"])
     subgraph host["Serial host"]
         port["USB–UART"]
-        bridge["wio bridge<br/>TLS port 5000"]
+        bridge["wio bridge<br/>TCP port 5000"]
         port <--> bridge
     end
     subgraph clients["Up to 8 TCP clients"]
@@ -133,7 +133,7 @@ In one terminal, start the host with a loopback address. Substitute your serial 
 wio COM3 -S inet:127.0.0.1:5000
 ```
 
-Open another terminal under the same account. The client uses the host’s default key automatically.
+Open another terminal under the same account. This loopback example uses plaintext.
 
 ```sh
 wio tcp://127.0.0.1:5000
@@ -145,28 +145,30 @@ Run `wio --list` on the machine with the adapter. Choose one host command and re
 
 | Host | Example at 115200 8N1 |
 | --- | --- |
-| Linux | `wio /dev/ttyUSB0 -S inet:192.168.1.100:5000` |
-| macOS | `wio /dev/cu.usbserial-1234 -S inet:192.168.1.100:5000` |
-| Windows | `wio COM3 -S inet:192.168.1.100:5000` |
+| Linux | `wio /dev/ttyUSB0 --tls -S inet:192.168.1.100:5000` |
+| macOS | `wio /dev/cu.usbserial-1234 --tls -S inet:192.168.1.100:5000` |
+| Windows | `wio COM3 --tls -S inet:192.168.1.100:5000` |
 
 For a 1.5 Mbaud UART, add `-b 1500000` on the host. Keep the host running.
 
 ### Join from another workstation
 
-On first use, the host generates a 32-byte key at `%LOCALAPPDATA%\wio\bridge.key` on Windows or `~/.wio/bridge.key` on Linux and macOS. Transfer that file privately to the client as `lab.key` in the user’s home directory. Keep the file binary and restrict access to its owner.
+For a trusted isolated network, omit `--tls` on the host and run `wio tcp://192.168.1.100:5000` on the client. The encrypted examples below use the shared key.
+
+When using `--tls`, the host generates a 32-byte key at `%LOCALAPPDATA%\wio\bridge.key` on Windows or `~/.wio/bridge.key` on Linux and macOS. Transfer that file privately to the client as `lab.key` in the user’s home directory. Keep the file binary and restrict access to its owner.
 
 **Linux or macOS client**
 
 ```bash
 chmod 600 "$HOME/lab.key"
-WIO_KEY_FILE="$HOME/lab.key" wio tcp://192.168.1.100:5000
+WIO_KEY_FILE="$HOME/lab.key" wio --tls tcp://192.168.1.100:5000
 ```
 
 **Windows client in PowerShell**
 
 ```powershell
 $env:WIO_KEY_FILE = "$HOME\lab.key"
-wio tcp://192.168.1.100:5000
+wio --tls tcp://192.168.1.100:5000
 ```
 
 `WIO_KEY_FILE` overrides the default for hosts and clients. It must point to an existing file using an absolute path. The PowerShell setting persists in that shell. Run `Remove-Item Env:WIO_KEY_FILE` to restore the default.
@@ -178,7 +180,7 @@ Anyone with the key can operate the console or impersonate the host. To revoke a
 Interactive sessions reserve the last terminal row for status. Console output scrolls above it, including after a resize. The first client should see `TCP 1/8`. Connect a second client and check that both show `TCP 2/8`. The host is excluded from the count.
 
 ```text
- TCP 3/8  |  lee@lab sending  |  TLS 1.3  |  sam@desk  |  Ctrl-T ?
+ TCP 3/8  |  TLS 1.3  |  lee@lab sending  |  sam@desk  |  Ctrl-T ?
 ```
 
 The status row highlights another writer for two seconds. It does not lock input. Names are self-reported labels, not proof of identity. Press **Ctrl-T** then **u** to list sessions. The alert contains no keystrokes, but the target may echo input to everyone. With redirected output, status goes to stderr and stdout carries device data.

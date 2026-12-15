@@ -21,7 +21,7 @@ static bool write_all(HANDLE h, const char *buf, DWORD n);
 
 static void usage(void)
 {
-    puts("TCP requires TLS 1.3 and a shared key (WIO_KEY_FILE or local default).\n"
+    puts("TCP defaults to plaintext. Use -T or --tls on both ends for TLS 1.3.\n"
          "wio [options] [COM12 | tcp://host:port] | wio --list\n"
          "  No target: choose a COM port or TCP connection interactively\n"
          "  -b --baudrate BPS      115200\n"
@@ -29,7 +29,7 @@ static void usage(void)
          "  -s --stopbits 1|2      1\n"
          "  -p --parity none|odd|even|mark|space\n"
          "  -f --flow none|hard|soft\n"
-         "  -S --socket inet:PORT | inet6:PORT   share COM on all interfaces (TLS 1.3)\n"
+         "  -S --socket inet:PORT | inet6:PORT   share COM on all interfaces\n"
          "              inet:127.0.0.1:PORT     restrict to local clients\n"
          "  -n --no-reconnect     exit on disconnect\n"
          "  -e --local-echo       echo keyboard input\n"
@@ -236,7 +236,7 @@ static int parse_args(int argc, char **argv)
     static const struct { char key; const char *name; } keys[] = {
         {'b',"baudrate"}, {'d',"databits"}, {'s',"stopbits"}, {'p',"parity"},
         {'f',"flow"}, {'e',"local-echo"}, {'n',"no-reconnect"}, {'l',"list"},
-        {'S',"socket"}, {'h',"help"}, {'v',"version"}
+        {'T',"tls"}, {'S',"socket"}, {'h',"help"}, {'v',"version"}
     };
     int port = 0;
     bool options = true, serial_settings = false;
@@ -275,6 +275,7 @@ static int parse_args(int argc, char **argv)
                 next += strlen(next);
             } else if (value) return 0;
             switch (k) {
+            case 'T': use_tls = true; break;
             case 'S':
                 if (option.socket) return 0;
                 option.socket = (char *)value;
@@ -375,7 +376,7 @@ static enum result session(HANDLE port, struct channel *remote)
             if (listener != INVALID_SOCKET && !interactive && !input_error) continue;
             if (input_error) { SetLastError(input_error); return FAILED; }
             if (tcp) {
-                mbedtls_ssl_close_notify(&remote->ssl);
+                if (use_tls) mbedtls_ssl_close_notify(&remote->ssl);
                 return DONE;
             }
             if (!interactive && !FlushFileBuffers(port)) return FAILED;
@@ -460,11 +461,11 @@ static int run(int n)
                 int state;
                 while (!(state = handshake(remote))) Sleep(5);
                 if (state < 0) {
-                    fprintf(stderr, "TLS handshake failed. Check the shared key and wio versions.\n");
+                    fprintf(stderr, "Handshake failed. Check --tls on both ends. Check the shared key and wio versions.\n");
                     close_channel(remote);
                     return 1;
                 }
-                fprintf(stderr, "TLS 1.3 connected to %s:%s\n", hostname, service);
+                fprintf(stderr, "%s connected to %s:%s\n", use_tls ? "TLS 1.3" : "Plaintext", hostname, service);
             } else {
                 DCB d = {0};
                 d.DCBlength = sizeof d;
@@ -542,7 +543,8 @@ int main(int argc, char **argv)
         WSACleanup();
         return 2;
     }
-    if (network) {
+    if (network && !use_tls) fputs("WARNING: plaintext TCP, no authentication. Use --tls on both ends.\n", stderr);
+    if (network && use_tls) {
         unsigned char key[KEY_BYTES];
         bool ok = load_key(option.socket != NULL, key) && init_tls(key);
         SecureZeroMemory(key, sizeof key);
@@ -554,7 +556,7 @@ int main(int argc, char **argv)
     }
     atexit(status_end);
     int status = run(n);
-    if (network) free_tls();
+    if (network && use_tls) free_tls();
     if (network) WSACleanup();
     return status;
 }

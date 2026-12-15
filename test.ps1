@@ -35,7 +35,7 @@ Write-Host 'CLI tests passed'
 $previous = $env:WIO_KEY_FILE
 try {
     $env:WIO_KEY_FILE = Join-Path $PSScriptRoot 'build/missing-key'
-    & $exe -n tcp://127.0.0.1:1
+    & $exe --tls -n tcp://127.0.0.1:1
     if ($LASTEXITCODE -ne 1) { throw 'Missing key was not rejected' }
 } finally { $env:WIO_KEY_FILE = $previous }
 # Avoid propagating the expected failure from the negative test.
