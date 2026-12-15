@@ -71,18 +71,19 @@ static void status_draw(void)
     if (ioctl(2, TIOCGWINSZ, &ws)) return;
     int height = ws.ws_row, width = ws.ws_col;
 #endif
-    if (height < 3 || width < 12) return;
+    if (height < 3 || width < 12) {
+        if (rows) display_write("\033[r");
+        rows = columns = 0;
+        return;
+    }
     char line[256], label[128], activity[48];
     if (height != rows || width != columns) {
+        // A saved cursor can be on the reserved row when a terminal starts
+        // or shrinks. Explicitly enter the last scrolling row before output.
         rows = height;
         columns = width;
-#ifdef _WIN32
-        if (info.dwCursorPosition.Y >= info.srWindow.Bottom - 1)
-            display_write("\r\n\r\n\033[1A");
-#else
-        if (!rows) display_write("\r\n\r\n\033[1A");
-#endif
-        snprintf(line, sizeof line, "\x1b" "7\033[1;%dr\x1b" "8", rows - 1);
+        snprintf(line, sizeof line, "\033[r\r\n\r\n\033[1;%dr\033[%d;1H",
+                 rows - 1, rows - 1);
         display_write(line);
         redraw = true;
     }

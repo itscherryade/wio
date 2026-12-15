@@ -174,7 +174,7 @@ Anyone with the key can operate the console or impersonate the host. To revoke a
 
 ### Session status
 
-The first client should see `TCP 1/8`. Connect a second client and check that both show `TCP 2/8`. The host is excluded from the count.
+Interactive sessions reserve the last terminal row for status. Console output scrolls above it, including after a resize. The first client should see `TCP 1/8`. Connect a second client and check that both show `TCP 2/8`. The host is excluded from the count.
 
 ```text
  TCP 3/8  |  Client #2 sending  |  TLS 1.3  |  Client #1  |  Ctrl-T ?

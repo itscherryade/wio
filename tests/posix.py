@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+import fcntl
+import struct
+import termios
 import os
 import select
 import socket
@@ -52,6 +55,23 @@ with tempfile.TemporaryDirectory() as home:
         a.stdin.write(data)
         expect(master, data)
         expect(b.stderr.fileno(), b"Client #1 sending")
+        screen, tty = os.openpty()
+        try:
+            fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 8, 100, 0, 0))
+            console = subprocess.Popen([sys.argv[1], "-n", target], stdin=tty, stdout=tty, stderr=tty)
+            children.append(console)
+            expect(screen, b"\033[1;7r\033[7;1H")
+            expect(a.stderr.fileno(), b"3/8")
+            os.write(master, b"first\r\nsecond\r\n")
+            expect(screen, b"second")
+            fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 6, 90, 0, 0))
+            expect(screen, b"\033[1;5r\033[5;1H")
+            console.terminate()
+            console.wait(timeout=5)
+            expect(a.stderr.fileno(), b"2/8")
+        finally:
+            os.close(tty)
+            os.close(screen)
         assert start(key).wait(timeout=5) == 2
         os.environ["WIO_KEY_FILE"] = home + "/link"
         os.symlink(key, home + "/link")
