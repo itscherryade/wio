@@ -24,16 +24,19 @@ The interactive defaults are ~/.config/wio/settings.json and ~/.ssh/wio/bridge.k
 
 ## Windows
 
-Use an elevated PowerShell window. Place the executable in C:\Program Files\wio and the settings and key in C:\ProgramData\wio. Use "keyFile": "C:/ProgramData/wio/bridge.key". Restrict the key to administrators, SYSTEM and read access for Local Service. Only administrators and SYSTEM should be able to replace these files.
+Set up the board profile in ~/.config/wio/settings.json using your COM port, IP and numeric port. For TLS, set keyFile to the absolute path of your existing key or put it at ~/.ssh/wio/bridge.key. Check the [installation script](../install.ps1) before running it with administrator rights.
+
+Use elevated 64-bit PowerShell 7.3 or later under the account that owns the profile. This requires a release with service support.
 
 ~~~powershell
-$command = '"C:\Program Files\wio\wio.exe" --service --settings "C:\ProgramData\wio\settings.json" --profile board'
-sc.exe create WioBoard binPath= $command start= auto obj= 'NT AUTHORITY\LocalService'
-Start-Service WioBoard
-Get-Service WioBoard
+$script = curl.exe -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.ps1
+if ($LASTEXITCODE -eq 0) { & ([scriptblock]::Create($script -join [Environment]::NewLine)) -ServiceProfile board }
+Get-Service wio-board
 ~~~
 
-Use PowerShell 7.3 or later for native argument quoting. Check the quoted executable path with `sc.exe qc WioBoard`. A running service can still be waiting for the adapter. To remove it, run `Stop-Service WioBoard` followed by `sc.exe delete WioBoard`.
+The script registers wio-board for automatic startup under Local Service. It copies the runtime, selected profile and TLS key into C:\Program Files\wio-board with restricted permissions. Edit the service copy as administrator and run Restart-Service wio-board to apply changes. Edits in your home directory affect interactive sessions only. A running service can still be waiting for its adapter.
+
+To remove the service, run Stop-Service wio-board followed by sc.exe delete wio-board. The script refuses to replace an existing service or directory. Preserve the key and settings before removing the old service directory.
 
 ## Linux with systemd
 

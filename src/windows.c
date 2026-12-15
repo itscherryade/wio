@@ -23,6 +23,7 @@ static bool write_all(HANDLE h, const char *buf, DWORD n);
 static void usage(void)
 {
     puts("TCP defaults to plaintext. Use -T or --tls on both ends for TLS 1.3.\n"
+         "wio --service --settings FILE --profile NAME (Windows Service Control Manager)\n"
          "wio [--settings FILE] [--profile NAME]\nwio [options] [COM12 | tcp://host:port] | wio --list\n"
          "  No target: choose a COM port or TCP connection interactively\n"
          "  -b --baudrate BPS      115200\n"

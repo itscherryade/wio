@@ -96,7 +96,7 @@ Use `wio --settings FILE --profile NAME` to select another file. Explicit device
 
 ### Run a bridge at boot
 
-Follow [Run a serial bridge at boot](docs/services.md) for Windows Services, systemd and macOS launchd. Each service selects one named profile from a machine-wide settings file. It can run before login and reconnect when the adapter returns.
+Follow [Run a serial bridge at boot](docs/services.md) for Windows Services, systemd and macOS launchd. For Windows, run the curl script with `-ServiceProfile board` from elevated PowerShell 7.3 or later after configuring the board profile. Each service selects one named profile from a machine-wide settings file. It can run before login and reconnect when the adapter returns.
 
 ## Session controls
 
