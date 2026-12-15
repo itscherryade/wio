@@ -29,6 +29,12 @@ foreach ($case in 'tcp://localhost:0','tcp://[::1]:65536','tcp://host:123 -b 960
     if (!$proc.WaitForExit(3000)) { $proc.Kill(); throw "Hung on $case" }
     if (!$proc.ExitCode) { throw "Accepted $case" }
 }
+$profiles = Join-Path $PSScriptRoot 'build/test-profiles.json'
+'{"autoStart":"board","profiles":{"board":{"target":"COM3","baudrate":0}}}' | Set-Content $profiles -Encoding ascii
+& $exe --settings $profiles
+if (!$LASTEXITCODE) { throw 'Invalid profile accepted' }
+& $exe --settings $profiles --profile missing
+if ($LASTEXITCODE -ne 2) { throw 'Missing profile accepted' }
 Write-Host 'CLI tests passed'
 
 # Misconfigured clients must fail closed before attempting a connection.

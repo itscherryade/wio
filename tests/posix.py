@@ -3,6 +3,7 @@ import fcntl
 import struct
 import termios
 import os
+import json
 import pwd
 import select
 import socket
@@ -40,9 +41,24 @@ with tempfile.TemporaryDirectory() as home:
         address = "127.0.0.1:%d" % sock.getsockname()[1]
     try:
         target = "tcp://" + address
-        plain = start(path, "-S", "inet:" + address)
+        directory = home + "/.wio"
+        os.mkdir(directory, 0o700)
+        config = directory + "/settings.json"
+        with open(config, "w") as file:
+            json.dump({"autoStart": "host", "profiles": {
+                "host": {"target": path, "listen": "inet:" + address, "baudrate": 115200,
+                         "parity": "none", "stopbits": 1, "databits": 8, "flow": "none"},
+                "remote": {"target": target, "reconnect": False}}}, file)
+
+        def saved(*args):
+            child = subprocess.Popen([sys.argv[1], *args], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+            children.append(child)
+            return child
+
+        plain = saved()
         expect(plain.stderr.fileno(), b"Connected")
-        peer = start(target)
+        peer = saved("--settings", config, "--profile", "remote")
         expect(peer.stderr.fileno(), b"1/8")
         assert not os.path.exists(home + "/.wio/bridge.key")
         peer.stdin.write(bytes(range(256)))
@@ -52,6 +68,12 @@ with tempfile.TemporaryDirectory() as home:
         for proc in (peer, plain):
             proc.terminate()
             proc.wait(timeout=5)
+        children.clear()
+        for invalid in ('{}', '{"profiles":{}}', '{"profiles":{"host":{"target":"-h"}}}',
+                        '{"autoStart":"x","profiles":{"x":{"target":"COM1","tls":1}}}'):
+            with open(config, "w") as file:
+                file.write(invalid)
+            assert saved().wait(timeout=3) == 2
         children.clear()
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))

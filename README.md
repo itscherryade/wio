@@ -76,6 +76,28 @@ cat /proc/consoles
 
 If kernel messages reach the UART but no login prompt appears, check the userspace getty. On a systemd target using `ttyS0`, run `systemctl status serial-getty@ttyS0.service`.
 
+## Start with saved settings
+
+Save `settings.json` under `%LOCALAPPDATA%\wio` on Windows or `~/.wio` on Linux and macOS. Create the directory privately first (mode `0700` on Unix). Run `wio` to open the profile named by `autoStart`. Omit that field to retain the picker. This example shares COM3 on loopback and defines a second client profile.
+
+```json
+{
+  "autoStart": "board",
+  "profiles": {
+    "board": {
+      "target": "COM3", "baudrate": 115200, "databits": 8,
+      "parity": "none", "stopbits": 1, "flow": "none",
+      "listen": "inet:127.0.0.1:5000", "tls": true
+    },
+    "viewer": { "target": "tcp://127.0.0.1:5000", "tls": true }
+  }
+}
+```
+
+Replace `COM3` with your device. Use `wio --profile viewer` in another terminal. Add more named profiles for other ports and run one process per profile. Omit `listen` for a local session. Optional fields include `reconnect` (default true), `localEcho` (default false), and `keyFile` (absolute path with `tls` enabled). Use forward slashes or escaped backslashes for Windows paths. Keep keys outside the JSON file.
+
+Use `wio --settings FILE --profile NAME` to select another file. Explicit device and TCP commands bypass saved settings. Files support up to 32 profiles and 64 KiB. Use literal text with escaped quotes, slashes or backslashes. The v0.1.0 binaries predate profiles and protocol v2. Build from source until the next release.
+
 ## Session controls
 
 Press **Ctrl-T**, then the command key. Only the host controls the physical serial port.

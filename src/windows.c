@@ -18,11 +18,12 @@
 
 static bool write_all(HANDLE h, const char *buf, DWORD n);
 #include "bridge.h"
+#include "settings.h"
 
 static void usage(void)
 {
     puts("TCP defaults to plaintext. Use -T or --tls on both ends for TLS 1.3.\n"
-         "wio [options] [COM12 | tcp://host:port] | wio --list\n"
+         "wio [--settings FILE] [--profile NAME]\nwio [options] [COM12 | tcp://host:port] | wio --list\n"
          "  No target: choose a COM port or TCP connection interactively\n"
          "  -b --baudrate BPS      115200\n"
          "  -d --databits 5..8     8\n"
@@ -528,6 +529,10 @@ static int run(int n)
 
 int main(int argc, char **argv)
 {
+    if (!load_settings(&argc, &argv)) {
+        fputs("Cannot load settings.json or selected profile. Check --settings FILE and --profile NAME.\n", stderr);
+        return 2;
+    }
     int n = parse_args(argc, argv);
     if (n == PICK_ANY || n == PICK_SERIAL) n = pick_target(n == PICK_ANY);
     if (n == CANCEL) return 0;

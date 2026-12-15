@@ -62,6 +62,7 @@ static bool write_all(int fd, const char *buf, unsigned n)
 
 #include "transport.h"
 #include "bridge.h"
+#include "settings.h"
 
 static bool load_key(bool host, unsigned char *key)
 {
@@ -304,6 +305,10 @@ static char *choose(bool list, bool serial)
 
 int main(int argc, char **argv)
 {
+    if (!load_settings(&argc, &argv)) {
+        fputs("Cannot load settings.json or selected profile. Check --settings FILE and --profile NAME.\n", stderr);
+        return 2;
+    }
     const struct option flags[] = {
         {"baudrate",1,0,'b'}, {"databits",1,0,'d'}, {"stopbits",1,0,'s'},
         {"parity",1,0,'p'}, {"flow",1,0,'f'}, {"socket",1,0,'S'},
@@ -330,7 +335,7 @@ int main(int argc, char **argv)
         case 'l': choose(true, true); return 0;
         case 'v': puts("wio (TLS 1.3, console protocol v2)"); return 0;
         case 'h':
-            puts("wio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
+            puts("wio [--settings FILE] [--profile NAME]\nwio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
                  "    [-T --tls] [TCP defaults to plaintext] [-S inet:127.0.0.1:5000] [-n no-reconnect] [-e local-echo] [-l list]");
             return 0;
         default: return 2;
