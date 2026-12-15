@@ -192,7 +192,7 @@ static int session(int fd, struct channel *remote)
         }
         if (n < 0) return 1;
         if (option.socket && !bridge_io(fd, data, n)) return 1;
-        if (n && !write_all(1, data, n)) return 2;
+        if (n && !display_serial(1, data, (unsigned)n)) return 2;
         if (!p[0].revents) continue;
         n = read(0, data, sizeof data);
         if (n < 0 && errno == EINTR) continue;

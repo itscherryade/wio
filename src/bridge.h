@@ -56,6 +56,81 @@ static SOCKET dial(void)
 
 #define MAX_PEERS 8
 #include "status.h"
+// Match only bytes already echoed by the device. Never broadcast client input.
+static unsigned echo_size;
+static unsigned char echo_slot, pending_slot;
+static unsigned char pending_echo[MAX_PAYLOAD];
+static unsigned pending_size;
+static ULONGLONG echo_deadline;
+
+static void remember_echo(unsigned char slot, const unsigned char *text, unsigned n)
+{
+    ULONGLONG now = GetTickCount64();
+    if (slot != pending_slot || now >= echo_deadline || n > MAX_PAYLOAD - pending_size) pending_size = 0;
+    pending_slot = slot;
+    echo_deadline = now + 1500;
+    memcpy(pending_echo + pending_size, text, n);
+    pending_size += n;
+}
+
+static unsigned match_echo(const char *text, unsigned n)
+{
+    if (GetTickCount64() >= echo_deadline) pending_size = 0;
+    unsigned i = 0, j = 0;
+    while (i < n && j < pending_size) {
+        if (text[i] == '\n' && pending_echo[j] != '\n' && i && text[i-1] == '\r') {
+            i++;
+            continue;
+        }
+        if ((unsigned char)text[i] != pending_echo[j]) { pending_size = 0; break; }
+        i++;
+        j++;
+    }
+    if (pending_size) {
+        pending_size -= j;
+        memmove(pending_echo, pending_echo + j, pending_size);
+    }
+    return i;
+}
+
+static bool display_serial(HANDLE out, const char *data, unsigned n)
+{
+    if (!display_handle) return write_all(out, data, n);
+    unsigned offset = 0;
+    while (offset < n) {
+        unsigned end = offset;
+        bool highlight = offset < echo_size;
+        unsigned limit = highlight && echo_size < n ? echo_size : n;
+        while (end < limit && data[end] != '\r' && data[end] != '\n') end++;
+        if (end == offset) {
+            prompt_len = 0;
+            complex_line = false;
+            if (!write_all(out, data + offset, 1)) return false;
+            offset++;
+            continue;
+        }
+        // Repaint a plain prompt only. Never replay device escape sequences.
+        if (highlight) {
+            display_write(slot_color(echo_slot));
+            if (!complex_line && prompt_len && prompt_len < (unsigned)columns) {
+                display_write("\r");
+                prompt[prompt_len] = 0;
+                display_write(prompt);
+            }
+            if (!complex_line) display_write("\033[K");
+        }
+        bool ok = write_all(out, data + offset, end - offset);
+        if (highlight) display_write("\033[39;49m");
+        if (!ok) return false;
+        for (; offset < end; offset++) {
+            unsigned char ch = (unsigned char)data[offset];
+            if (ch < 32 || ch >= 127 || prompt_len >= sizeof prompt - 1) complex_line = true;
+            if (!complex_line) prompt[prompt_len++] = (char)ch;
+        }
+    }
+    return true;
+}
+
 static bool membership_changed;
 static ULONGLONG host_notify_after;
 static SOCKET listener = INVALID_SOCKET;
@@ -120,6 +195,7 @@ static void drop_peer(int i)
 
 static void stop_bridge(void)
 {
+    pending_size = echo_size = 0;
     host_notify_after = 0;
     while (peer_count) drop_peer(0);
     membership_changed = false;
@@ -180,8 +256,16 @@ static int client_read(struct channel *remote, char *data)
     int n = read_frame(remote);
     if (n <= 0) return n;
     unsigned char *payload = remote->frame + 3;
-    switch (remote->frame[0]) {
+    unsigned char type = remote->frame[0];
+    if (type >= CLIENT_ECHO && type < CLIENT_ECHO + MAX_PEERS) {
+        echo_slot = (unsigned char)(type - CLIENT_ECHO + 1);
+        echo_size = (unsigned)n;
+        memcpy(data, payload, (size_t)n);
+        return n;
+    }
+    switch (type) {
     case SERIAL_BYTES:
+        echo_size = 0;
         memcpy(data, payload, (size_t)n);
         return n;
     case MEMBERS:
@@ -206,6 +290,8 @@ static int client_read(struct channel *remote, char *data)
 // Keep slow clients from blocking serial reads or other clients.
 static bool bridge_io(HANDLE port, const char *data, int size)
 {
+    echo_slot = pending_slot;
+    echo_size = match_echo(data, (unsigned)size);
     SOCKET incoming = accept(listener, NULL, NULL);
     if (incoming != INVALID_SOCKET) {
         if (peer_count == MAX_PEERS) closesocket(incoming);
@@ -225,8 +311,14 @@ static bool bridge_io(HANDLE port, const char *data, int size)
         int n = read_frame(c);
         if (n < 0 || (n && c->frame[0] != SERIAL_BYTES)) { drop_peer(i); continue; }
         if (n && !write_all(port, (const char *)c->frame + 3, (DWORD)n)) return false;
-        if (n) announce_writer(c);
-        if (size && !send_frame(c, SERIAL_BYTES, data, (size_t)size)) drop_peer(i);
+        if (n) {
+            remember_echo(c->id, c->frame + 3, (unsigned)n);
+            announce_writer(c);
+        }
+        if ((echo_size && !send_frame(c, (unsigned char)(CLIENT_ECHO + echo_slot - 1), data, echo_size)) ||
+            ((unsigned)size > echo_size &&
+             !send_frame(c, SERIAL_BYTES, data + echo_size, (unsigned)size - echo_size)))
+            drop_peer(i);
     }
     announce_members();
     return true;

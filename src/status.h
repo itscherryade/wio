@@ -9,6 +9,15 @@ struct session_view {
 static struct session_view view;
 static char session_names[MAX_PEERS + 1][NAME_SIZE];
 
+static const char *slot_color(int slot)
+{
+    static const char *const palette[MAX_PEERS + 1] = {
+        "\033[30;103m", "\033[30;106m", "\033[30;103m", "\033[30;102m",
+        "\033[30;105m", "\033[30;101m", "\033[97;44m", "\033[30;107m", "\033[97;45m"
+    };
+    return palette[slot];
+}
+
 static void list_sessions(void)
 {
     for (int i = 0; i <= MAX_PEERS; i++)
@@ -21,6 +30,9 @@ static HANDLE display_handle;
 static DWORD display_mode;
 #endif
 static int rows, columns;
+static char prompt[512];
+static unsigned prompt_len;
+static bool complex_line;
 static bool redraw;
 
 static void display_write(const char *text)
@@ -45,6 +57,8 @@ static void status_end(void)
 #endif
     }
     rows = columns = 0;
+    prompt_len = 0;
+    complex_line = false;
     view = (struct session_view){0};
 }
 
@@ -103,8 +117,8 @@ static void status_draw(void)
     const char *name = local_name();
     snprintf(label, sizeof label, " TCP %d/%d  |  %s  |  %s  |  %s  |  Ctrl-T ?",
              view.count, MAX_PEERS, use_tls ? "TLS 1.3" : "PLAINTEXT", activity, name);
-    snprintf(line, sizeof line, "\x1b" "7\033[%d;1H\033[%sm\033[2K%.*s\033[0m\x1b" "8",
-             rows, view.expires ? "30;103" : "97;44", columns - 1, label);
+    snprintf(line, sizeof line, "\x1b" "7\033[%d;1H%s\033[2K%.*s\033[0m\x1b" "8",
+             rows, view.expires ? slot_color(view.writer) : "\033[97;44m", columns - 1, label);
     display_write(line);
 }
 

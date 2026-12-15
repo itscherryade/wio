@@ -392,7 +392,7 @@ static enum result session(HANDLE port, struct channel *remote)
             received = (DWORD)n;
         } else if (!ReadFile(port, data, sizeof data, &received, NULL)) return RETRY;
         if (listener != INVALID_SOCKET && !bridge_io(port, data, (int)received)) return FAILED;
-        if (received && !write_all(output, data, received)) return FAILED;
+        if (received && !display_serial(output, data, received)) return FAILED;
         if (WaitForSingleObject(ready, received ? 0 : 10) != WAIT_OBJECT_0) continue;
         if (!length) {
             // A bridge can run with stdin redirected from an empty file.
@@ -507,7 +507,7 @@ static int run(int n)
                     CloseHandle(port);
                     return 1;
                 }
-                fprintf(stderr, "Listening on %s (TLS 1.3, shared key)\n", option.socket);
+                fprintf(stderr, "Listening on %s (%s)\n", option.socket, use_tls ? "TLS 1.3" : "plaintext");
             }
             if (!started) {
                 if (interactive) {

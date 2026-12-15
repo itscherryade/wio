@@ -123,6 +123,35 @@ with tempfile.TemporaryDirectory() as home:
             expect(screen, b"second")
             fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 6, 90, 0, 0))
             expect(screen, b"\033[1;5r\033[5;1H")
+            time.sleep(0.8)  # End the previous writer notification burst.
+            a.stdin.write(b"uptime\r")
+            expect(master, b"uptime\r")
+            expect(screen, b" sending")
+            os.write(master, b"uptime\r\nboard ready\r\n")
+            expect(screen, b"\033[30;106m\033[Kuptime\033[39;49m")
+            expect(a.stdout.fileno(), b"uptime\r\nboard ready\r\n")
+            expect(screen, b"Idle")
+            extra = []
+            for count in range(4, 9):
+                other = start("--tls", target)
+                extra.append(other)
+                expect(other.stderr.fileno(), f"{count}/8".encode())
+            palette = [106, 103, 102, 105, 101, 44, 107, 45]
+            for slot, sender in enumerate([a, b, console, *extra]):
+                cmd = f"slot-{slot+1}".encode()
+                os.write(master, b"board# ")
+                expect(screen, b"board# ")
+                os.write(screen if sender == console else sender.stdin.fileno(), cmd + b"\r")
+                expect(master, cmd + b"\r")
+                os.write(master, cmd + b"\r\n")
+                bg = palette[slot]
+                color = f"\033[{97 if bg < 100 else 30};{bg}m".encode()
+                expect(screen, color + b"\rboard# \033[K" + cmd + b"\033[39;49m")
+            print("Eight full-row client colors passed")
+            for other in extra:
+                other.terminate()
+                other.wait(timeout=5)
+            expect(a.stderr.fileno(), b"3/8")
             console.terminate()
             console.wait(timeout=5)
             expect(a.stderr.fileno(), b"2/8")

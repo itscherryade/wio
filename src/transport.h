@@ -15,7 +15,7 @@ static bool use_tls;
 #define MAX_PAYLOAD 8192
 #define KEY_BYTES 32
 #define HANDSHAKE_MS 8000
-enum frame_kind { SERIAL_BYTES = 1, MEMBERS = 2, ACTIVITY = 3, HELLO = 4 };
+enum frame_kind { SERIAL_BYTES = 1, MEMBERS = 2, ACTIVITY = 3, HELLO = 4, CLIENT_ECHO = 5 };
 
 #define NAME_SIZE 65
 #ifdef _WIN32
