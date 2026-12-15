@@ -1,11 +1,10 @@
 {
-  "autoStart": "board",
   "profiles": {
-    "board": {
+    "server": {
       "target": "COM3", "baudrate": 115200, "databits": 8,
       "parity": "none", "stopbits": 1, "flow": "none",
       "ip": "127.0.0.1", "port": 5000, "tls": true
     },
-    "viewer": { "ip": "127.0.0.1", "port": 5000, "tls": true }
+    "remote": { "ip": "127.0.0.1", "port": 5000, "tls": true }
   }
 }

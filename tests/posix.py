@@ -42,8 +42,35 @@ with tempfile.TemporaryDirectory() as home:
     try:
         target = "tcp://" + address
         directory = home + "/.config/wio"
-        os.makedirs(directory, 0o700)
         config = directory + "/settings.json"
+        def first_run():
+            return subprocess.run([sys.argv[1]], stdin=subprocess.DEVNULL, timeout=5,
+                                  capture_output=True)
+
+        with tempfile.TemporaryDirectory() as other:
+            os.symlink(other, home + "/.config")
+            first_run()
+            assert not os.listdir(other)
+            os.unlink(home + "/.config")
+        os.mkdir(home + "/.config", 0o700)
+        os.chmod(home + "/.config", 0o777)
+        first_run()
+        assert not os.path.exists(directory)
+        os.chmod(home + "/.config", 0o700)
+        first_run()
+        assert os.stat(config).st_mode & 0o777 == 0o600
+        with open(config) as file:
+            starter = json.load(file)
+        assert "autoStart" not in starter
+        assert set(starter["profiles"]) == {"server", "remote"}
+        assert starter["profiles"]["server"]["target"].startswith("/dev/")
+        assert "target" not in starter["profiles"]["remote"]
+        with open(config, "w") as file:
+            file.write("invalid user settings")
+        assert first_run().returncode == 2
+        with open(config) as file:
+            assert file.read() == "invalid user settings"
+        print("First launch and settings preservation passed")
         with open(config, "w") as file:
             json.dump({"autoStart": "host", "profiles": {
                 "host": {"target": path, "ip": "127.0.0.1", "port": int(address.split(":")[1]), "baudrate": 115200,
