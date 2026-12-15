@@ -24,7 +24,7 @@ CodeQL scans the Windows, POSIX and upstream Linux builds. The required package 
 
 The repository owner opens [CI and release](https://github.com/itscherryade/wio/actions/workflows/ci.yml) and selects **Run workflow** on main. Leave the tag blank for test artifacts only. For a release, enter an unused tag such as `v0.2.0-preview.1` for a prerelease or `v0.1.0` for a stable release.
 
-Check the revision, installer tests and hashes. Select **Review deployments** for **release-approval** to authorize publication. The job refuses to publish if main moved during review. Run it again on the new revision in that case.
+Check the revision, curl installation tests and hashes. Select **Review deployments** for **release-approval** to authorize publication. The job refuses to publish if main moved during review. Run it again on the new revision in that case.
 
 ## Upstream compatibility
 

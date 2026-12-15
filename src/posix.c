@@ -62,6 +62,7 @@ static bool write_all(int fd, const char *buf, unsigned n)
 
 #include "transport.h"
 #include "bridge.h"
+#include "settings.h"
 
 static bool load_key(bool host, unsigned char *key)
 {
@@ -83,9 +84,17 @@ static bool load_key(bool host, unsigned char *key)
             close(parent);
             return false;
         }
-        if (host) mkdirat(parent, ".wio", 0700);
-        int dir = openat(parent, ".wio", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+        if (host) mkdirat(parent, ".ssh", 0700);
+        int ssh = openat(parent, ".ssh", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
         close(parent);
+        if (ssh < 0) return false;
+        if (fstat(ssh, &info) || info.st_uid != geteuid() || (info.st_mode & 022)) {
+            close(ssh);
+            return false;
+        }
+        if (host) mkdirat(ssh, "wio", 0700);
+        int dir = openat(ssh, "wio", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+        close(ssh);
         if (dir < 0) return false;
         if (fstat(dir, &info) || info.st_uid != geteuid() || (info.st_mode & 077)) {
             close(dir);
@@ -191,7 +200,7 @@ static int session(int fd, struct channel *remote)
         }
         if (n < 0) return 1;
         if (option.socket && !bridge_io(fd, data, n)) return 1;
-        if (n && !write_all(1, data, n)) return 2;
+        if (n && !display_serial(1, data, (unsigned)n)) return 2;
         if (!p[0].revents) continue;
         n = read(0, data, sizeof data);
         if (n < 0 && errno == EINTR) continue;
@@ -203,10 +212,11 @@ static int session(int fd, struct channel *remote)
                 if (command) {
                     command = false;
                     if (ch == 'q') return 0;
-                    if (ch == 'e') option.local_echo = !option.local_echo;
+                    if (ch == 'u' && (remote || option.socket)) list_sessions();
+                    else if (ch == 'e') option.local_echo = !option.local_echo;
                     else if (ch == 'b' && !remote) tcsendbreak(fd, 0);
                     else if (ch == 20) data[used++] = ch;
-                    else fputs("\r\nCtrl-T q quit, e echo, b serial break, Ctrl-T literal\r\n", stderr);
+                    else fputs("\r\nCtrl-T q quit, u users, e echo, b serial break, Ctrl-T literal\r\n", stderr);
                 } else if (ch == 20) command = true;
                 else data[used++] = ch;
             }
@@ -234,7 +244,7 @@ static int connect_once(const char *target, bool tcp)
         while (!stopping && !(state = handshake(remote))) usleep(5000);
         if (state != 1) {
             close_channel(remote);
-            fputs("TLS handshake failed. Check the key and protocol version.\n", stderr);
+            fputs("Handshake failed. Check --tls, key and version on both ends.\n", stderr);
             return 2;
         }
     } else {
@@ -303,18 +313,22 @@ static char *choose(bool list, bool serial)
 
 int main(int argc, char **argv)
 {
+    if (!load_settings(&argc, &argv)) {
+        fputs("Cannot load settings.json or selected profile. Check --settings FILE and --profile NAME.\n", stderr);
+        return 2;
+    }
     const struct option flags[] = {
         {"baudrate",1,0,'b'}, {"databits",1,0,'d'}, {"stopbits",1,0,'s'},
         {"parity",1,0,'p'}, {"flow",1,0,'f'}, {"socket",1,0,'S'},
         {"no-reconnect",0,0,'n'}, {"local-echo",0,0,'e'}, {"list",0,0,'l'},
-        {"help",0,0,'h'}, {"version",0,0,'v'}, {0}
+        {"tls",0,0,'T'}, {"help",0,0,'h'}, {"version",0,0,'v'}, {0}
     };
     bool serial = false;
     char *target = NULL;
     // BSD getopt stops at the first positional argument.
     if (argc > 1 && argv[1][0] != '-') { target = argv[1]; argv++; argc--; }
     int ch;
-    while ((ch = getopt_long(argc, argv, "b:d:s:p:f:S:nelhv", flags, NULL)) != -1) {
+    while ((ch = getopt_long(argc, argv, "b:d:s:p:f:S:Tnelhv", flags, NULL)) != -1) {
         if (strchr("bdspfS", ch)) serial = true;
         switch (ch) {
         case 'b': option_string_to_integer(optarg, &option.baudrate, "baudrate", 1, INT_MAX); break;
@@ -322,14 +336,15 @@ int main(int argc, char **argv)
         case 's': option_string_to_integer(optarg, &option.stopbits, "stopbits", 1, 2); break;
         case 'p': option_parse_parity(optarg, &option.parity); break;
         case 'f': option_parse_flow(optarg, &option.flow); break;
+        case 'T': use_tls = true; break;
         case 'S': option.socket = optarg; break;
         case 'n': option.no_reconnect = true; break;
         case 'e': option.local_echo = true; break;
         case 'l': choose(true, true); return 0;
-        case 'v': puts("wio (TLS 1.3, console protocol v1)"); return 0;
+        case 'v': puts("wio (TLS 1.3, console protocol v2)"); return 0;
         case 'h':
-            puts("wio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
-                 "    [-S inet:127.0.0.1:5000] [-n no-reconnect] [-e local-echo] [-l list]");
+            puts("wio [--settings FILE] [--profile NAME]\nwio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
+                 "    [-T --tls] [TCP defaults to plaintext] [-S inet:127.0.0.1:5000] [-n no-reconnect] [-e local-echo] [-l list]");
             return 0;
         default: return 2;
         }
@@ -346,11 +361,13 @@ int main(int argc, char **argv)
 #ifndef __APPLE__
     if (!speed()) { fputs("Unsupported baud rate\n", stderr); return 2; }
 #endif
-    if (tcp || option.socket) {
+    if ((tcp || option.socket) && !use_tls)
+        fputs("WARNING: plaintext TCP, no authentication. Use --tls on both ends.\n", stderr);
+    if ((tcp || option.socket) && use_tls) {
         unsigned char key[KEY_BYTES];
         bool ok = load_key(!tcp, key) && init_tls(key);
         mbedtls_platform_zeroize(key, sizeof key);
-        if (!ok) { fputs("Check WIO_KEY_FILE or ~/.wio/bridge.key (32 bytes, mode 600)\n", stderr); return 2; }
+        if (!ok) { fputs("Check WIO_KEY_FILE or ~/.ssh/wio/bridge.key (32 bytes, mode 600)\n", stderr); return 2; }
     }
     signal(SIGPIPE, SIG_IGN);
     struct sigaction action = {0};
@@ -375,6 +392,6 @@ int main(int argc, char **argv)
         fputs("Retrying in one second. Ctrl-C to exit.\n", stderr);
         sleep(1);
     }
-    if (tcp || option.socket) free_tls();
+    if ((tcp || option.socket) && use_tls) free_tls();
     return stopping ? 0 : result;
 }

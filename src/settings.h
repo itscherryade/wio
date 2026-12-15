@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+#include <errno.h>
+
+// Parse the fixed settings schema in place. Values remain valid for the session.
+static char settings_text[65537];
+static char *cursor;
+static char *profile_args[20];
+
+static void skip_space(void)
+{
+    cursor += strspn(cursor, " \n\r\t");
+}
+
+static bool take_token(char token)
+{
+    skip_space();
+    if (*cursor != token) return false;
+    cursor++;
+    return true;
+}
+
+static char *read_string(void)
+{
+    if (!take_token('"')) return NULL;
+    char *start = cursor, *out = start;
+    while (*cursor != '"') {
+        if ((unsigned char)*cursor < 32) return NULL;
+        if (*cursor == '\\') {
+            cursor++;
+            if (*cursor != '\\' && *cursor != '"' && *cursor != '/') return NULL;
+        }
+        *out++ = *cursor++;
+    }
+    cursor++;
+    *out = 0;
+    return *start ? start : NULL;
+}
+
+enum field { CFG_TARGET, CFG_LISTEN, CFG_KEY_FILE, CFG_PARITY, CFG_FLOW, CFG_IP, CFG_BAUD, CFG_DATA_BITS, CFG_STOP_BITS,
+             CFG_PORT, CFG_TLS, CFG_ECHO, CFG_RECONNECT, CFG_FIELD_COUNT };
+struct profile {
+    char *name;
+    char *value[CFG_FIELD_COUNT];
+    char numbers[4][11];
+    char endpoint_text[80];
+};
+
+static bool read_profile(struct profile *item)
+{
+    static const char *const fields[] = {"target", "listen", "keyFile", "parity", "flow", "ip",
+        "baudrate", "databits", "stopbits", "port", "tls", "localEcho", "reconnect"};
+    if (!take_token('{')) return false;
+    do {
+        char *key = read_string();
+        if (!key || !take_token(':')) return false;
+        int i = 0;
+        while (i < CFG_FIELD_COUNT && strcmp(fields[i], key)) i++;
+        if (i == CFG_FIELD_COUNT || item->value[i]) return false;
+        skip_space();
+        if (i < CFG_BAUD) {
+            item->value[i] = read_string();
+            if (!item->value[i]) return false;
+        } else if (i < CFG_TLS) {
+            size_t digits = strspn(cursor, "0123456789");
+            if (!digits || digits > 10 || *cursor == '0') return false;
+            char *number = item->numbers[i - CFG_BAUD];
+            memcpy(number, cursor, digits);
+            number[digits] = 0;
+            item->value[i] = number;
+            cursor += digits;
+        } else if (!strncmp(cursor, "true", 4)) {
+            item->value[i] = "true";
+            cursor += 4;
+        } else if (!strncmp(cursor, "false", 5)) {
+            item->value[i] = "false";
+            cursor += 5;
+        } else return false;
+    } while (take_token(','));
+    char **v = item->value;
+    if (!take_token('}')) return false;
+    if (v[CFG_IP] || v[CFG_PORT]) {
+        const char *ip = v[CFG_IP], *port = v[CFG_PORT];
+        if (!ip || !port || strlen(port) > 5 || atoi(port) > 65535 || v[CFG_LISTEN]) return false;
+        bool host = v[CFG_TARGET] != NULL;
+        if (host && !strncmp(v[CFG_TARGET], "tcp://", 6)) return false;
+        bool ipv6 = strchr(ip, ':') != NULL;
+        struct in6_addr binary;
+        if (inet_pton(ipv6 ? AF_INET6 : AF_INET, ip, &binary) != 1) return false;
+        const char *prefix = host ? (ipv6 ? "inet6:" : "inet:") : "tcp://";
+        int len = snprintf(item->endpoint_text, sizeof item->endpoint_text,
+                           ipv6 ? "%s[%s]:%s" : "%s%s:%s", prefix, ip, port);
+        if (len < 0 || (size_t)len >= sizeof item->endpoint_text) return false;
+        v[host ? CFG_LISTEN : CFG_TARGET] = item->endpoint_text;
+    }
+    if (!v[CFG_TARGET] || v[CFG_TARGET][0] == '-') return false;
+    if (v[CFG_KEY_FILE] && (!v[CFG_TLS] || strcmp(v[CFG_TLS], "true"))) return false;
+    return true;
+}
+
+static bool read_profiles(struct profile *items, int *count)
+{
+    if (!take_token('{')) return false;
+    do {
+        if (*count == 32) return false;
+        struct profile *item = &items[*count];
+        item->name = read_string();
+        if (!item->name || !take_token(':')) return false;
+        for (int i = 0; i < *count; i++)
+            if (!strcmp(items[i].name, item->name)) return false;
+        if (!read_profile(item)) return false;
+        (*count)++;
+    } while (take_token(','));
+    return take_token('}');
+}
+
+static bool apply_profile(struct profile *item, int *argc, char ***argv)
+{
+    char **v = item->value;
+    int n = 0;
+    profile_args[n++] = (*argv)[0];
+    profile_args[n++] = v[CFG_TARGET];
+    static char *const flags[] = {NULL, "-S", NULL, "-p", "-f", NULL, "-b", "-d", "-s"};
+    for (int i = CFG_LISTEN; i <= CFG_STOP_BITS; i++) {
+        if (!flags[i] || !v[i]) continue;
+        profile_args[n++] = flags[i];
+        profile_args[n++] = v[i];
+    }
+    if (v[CFG_TLS] && !strcmp(v[CFG_TLS], "true")) profile_args[n++] = "--tls";
+    if (v[CFG_ECHO] && !strcmp(v[CFG_ECHO], "true")) profile_args[n++] = "-e";
+    if (v[CFG_RECONNECT] && !strcmp(v[CFG_RECONNECT], "false")) profile_args[n++] = "-n";
+    if (v[CFG_KEY_FILE]) {
+#ifdef _WIN32
+        if (!SetEnvironmentVariableA("WIO_KEY_FILE", v[CFG_KEY_FILE])) return false;
+#else
+        if (setenv("WIO_KEY_FILE", v[CFG_KEY_FILE], 1)) return false;
+#endif
+    }
+    profile_args[n] = NULL;
+    *argv = profile_args;
+    *argc = n;
+    return true;
+}
+
+// Plain CLI invocations bypass saved state. Never read settings from the CWD.
+static bool load_settings(int *argc, char ***argv)
+{
+    const char *path = NULL, *selected = NULL;
+    char default_path[4096];
+    if (*argc > 1 && strcmp((*argv)[1], "--settings") && strcmp((*argv)[1], "--profile"))
+        return true;
+    for (int i = 1; i < *argc; i += 2) {
+        if (i + 1 >= *argc) return false;
+        if (!strcmp((*argv)[i], "--settings") && !path) path = (*argv)[i+1];
+        else if (!strcmp((*argv)[i], "--profile") && !selected) selected = (*argv)[i+1];
+        else return false;
+    }
+    if (!path) {
+#ifdef _WIN32
+        char home[MAX_PATH];
+        if (SHGetFolderPathA(NULL, CSIDL_PROFILE, NULL, SHGFP_TYPE_CURRENT, home) != S_OK)
+            return *argc == 1;
+        int len = snprintf(default_path, sizeof default_path, "%s\\.config\\wio\\settings.json", home);
+#else
+        const char *home = getenv("HOME");
+        if (!home || *home != '/') return *argc == 1;
+        int len = snprintf(default_path, sizeof default_path, "%s/.config/wio/settings.json", home);
+#endif
+        if (len < 0 || (size_t)len >= sizeof default_path) return false;
+        path = default_path;
+    }
+    char resolved[4096];
+#ifdef _WIN32
+    DWORD length = GetFullPathNameA(path, sizeof resolved, resolved, NULL);
+    if (!length || length >= sizeof resolved || resolved[1] != ':') return false;
+#else
+    if (!realpath(path, resolved)) return *argc == 1 && errno == ENOENT;
+#endif
+    FILE *file = fopen(resolved, "rb");
+    if (!file) return *argc == 1 && errno == ENOENT;
+    size_t size = fread(settings_text, 1, sizeof settings_text, file);
+    bool ok = !ferror(file) && size < sizeof settings_text && !memchr(settings_text, 0, size);
+    fclose(file);
+    if (!ok) return false;
+    settings_text[size] = 0;
+    cursor = settings_text;
+    if (!strncmp(cursor, "\xef\xbb\xbf", 3)) cursor += 3;
+    if (!take_token('{')) return false;
+    static struct profile items[32] = {0};
+    int count = 0;
+    char *startup = NULL;
+    do {
+        char *key = read_string();
+        if (!key || !take_token(':')) return false;
+        if (!strcmp(key, "autoStart") && !startup) {
+            startup = read_string();
+            if (!startup) return false;
+        } else if (!strcmp(key, "profiles") && !count) {
+            if (!read_profiles(items, &count)) return false;
+        } else return false;
+    } while (take_token(','));
+    if (!take_token('}')) return false;
+    skip_space();
+    if (*cursor || !count) return false;
+    if (!selected) selected = startup;
+    if (!selected) return *argc == 1;
+    for (int i = 0; i < count; i++)
+        if (items[i].name && !strcmp(selected, items[i].name)) return apply_profile(&items[i], argc, argv);
+    return false;
+}

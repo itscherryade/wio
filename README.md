@@ -2,7 +2,7 @@
 
 **wio** is a cross-platform serial terminal based on [tio](https://github.com/tio/tio) for embedded Linux bring-up. Open a Windows COM port or a Linux or macOS TTY to capture U-Boot output, follow kernel startup and reach the serial login prompt.
 
-For remote debugging, wio can share one USB-to-UART or RS-232 adapter over TCP with TLS 1.3. Up to eight wio clients can read and write the same console. Any supported platform can host or join a session.
+For remote debugging, wio can share one USB-to-UART or RS-232 adapter over TCP with optional TLS 1.3. Up to eight wio clients can read and write the same console. Any supported platform can host or join a session.
 
 [Install wio](#install-from-the-shell) · [Open a serial port](#bring-up-a-board) · [Share a UART over TCP](#share-a-lab-uart-over-tcp) · [Command reference](docs/cli.md) · [Troubleshooting](#troubleshooting)
 
@@ -12,19 +12,15 @@ Install wio on the computer attached to the board and on any remote workstations
 
 ### Windows x64
 
-**[Download the Windows installer (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio-setup-x64.exe)** · [Portable version (.exe)](https://github.com/itscherryade/wio/releases/latest/download/wio.exe)
+Run in PowerShell. The script installs the Windows runtime and updates your PATH.
 
-Or install from PowerShell with one command.
-
-```powershell
-irm https://raw.githubusercontent.com/itscherryade/wio/main/install.ps1 | iex
-```
-
-For portable use, run `.\wio.exe` from the download directory.
+~~~powershell
+$script = curl.exe -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.ps1; if ($LASTEXITCODE -eq 0) { & ([scriptblock]::Create($script -join [Environment]::NewLine)) }
+~~~
 
 ### Linux and macOS
 
-The installer selects x86-64 or ARM64 automatically. macOS requires version 15 or later.
+Linux supports x86-64 and ARM64. macOS requires Apple silicon and macOS 15 or later. Run the command in a native ARM64 shell.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | bash
@@ -76,7 +72,35 @@ cat /proc/consoles
 
 If kernel messages reach the UART but no login prompt appears, check the userspace getty. On a systemd target using `ttyS0`, run `systemctl status serial-getty@ttyS0.service`.
 
+## Start with saved settings
+
+Save [settings.json](examples/settings.json) as `~/.config/wio/settings.json` on Windows, Linux or macOS. Create the directory privately first (mode `0700` on Unix). Run `wio` to open the profile named by `autoStart`. Omit that field to retain the picker. This example shares COM3 on loopback and defines a second client profile.
+
+```json
+{
+  "autoStart": "board",
+  "profiles": {
+    "board": {
+      "target": "COM3", "baudrate": 115200, "databits": 8,
+      "parity": "none", "stopbits": 1, "flow": "none",
+      "ip": "127.0.0.1", "port": 5000, "tls": true
+    },
+    "viewer": { "ip": "127.0.0.1", "port": 5000, "tls": true }
+  }
+}
+```
+
+Replace `COM3` with your device. Use `wio --profile viewer` in another terminal. Add more named profiles for other ports and run one process per profile. Use both ip and port for networking. With a serial target, ip selects the local address to bind. Without a target, ip selects the bridge to connect to. Use an IPv4 or unbracketed IPv6 address and an integer port from 1 to 65535. Omit both fields for local serial access. Optional fields include `reconnect` (default true), `localEcho` (default false), and `keyFile` (absolute path with `tls` enabled). Use forward slashes or escaped backslashes for Windows paths. For example, add `"keyFile": "C:/Users/sam/.ssh/wio/bridge.key"` for an existing shared key. Omit the field to use the default under `~/.ssh/wio/`. Keep key material outside the JSON file. The TLS transport uses a binary shared key, not an X.509 certificate.
+
+Use `wio --settings FILE --profile NAME` to select another file. Explicit device and TCP commands bypass saved settings. Files support up to 32 profiles and 64 KiB. Use literal text with escaped quotes, slashes or backslashes. The v0.1.0 binaries predate profiles and protocol v2. Build from source until the next release.
+
+### Run a bridge at boot
+
+Follow [Run a serial bridge at boot](docs/services.md) for Windows Services, systemd and macOS launchd. For Windows, run the curl script with `-ServiceProfile board` from elevated PowerShell 7.3 or later after configuring the board profile. Each service selects one named profile from a machine-wide settings file. It can run before login and reconnect when the adapter returns.
+
 ## Session controls
+
+Hold Shift and type MAV to send uppercase MAV. Arrow keys and other shortcuts send the byte sequences produced by your terminal. Ctrl-C goes to the target. In Windows Terminal, select text and use Ctrl-Shift-C to copy or Ctrl-Shift-V to paste. On macOS use Command-C and Command-V. Pasted newlines can execute shell commands immediately. Use redirected input for binary data containing Ctrl-T.
 
 Press **Ctrl-T**, then the command key. Only the host controls the physical serial port.
 
@@ -84,6 +108,7 @@ Press **Ctrl-T**, then the command key. Only the host controls the physical seri
 | --- | --- |
 | `?` / `q` | Show shortcuts / exit |
 | `e` | Toggle local echo |
+| `u` | List the host and connected clients as `username@hostname` |
 | `b` | Send a serial BREAK (250 ms on Windows) |
 | `d` / `r` | Windows only. Toggle DTR / RTS. Hardware flow control reserves RTS. |
 | `m` | Windows only. Report CTS, DSR, DCD and RI |
@@ -93,14 +118,14 @@ Press **Ctrl-T**, then the command key. Only the host controls the physical seri
 
 One host opens the serial port exclusively. Configure baud rate and flow control there. Up to eight clients can read and write the same console, including an already authenticated shell. Coordinate input during autoboot. Closing the host disconnects every client.
 
-Use wio v0.1.0 or later on both ends. The `tcp://` connection uses TLS 1.3 with a shared key. Preview 2, raw TCP and RFC 2217 clients are incompatible.
+Use matching protocol v2 builds on both ends. The v0.1.0 release uses protocol v1. **TCP is plaintext and unauthenticated by default.** Anyone who can reach a plaintext listener can read and write the UART. Use `--tls` on both ends for encrypted traffic. There is no automatic downgrade. Preview 2, raw TCP and RFC 2217 clients are incompatible.
 
 ```mermaid
 graph LR
     device(["Target UART"])
     subgraph host["Serial host"]
         port["USB–UART"]
-        bridge["wio bridge<br/>TLS port 5000"]
+        bridge["wio bridge<br/>TCP port 5000"]
         port <--> bridge
     end
     subgraph clients["Up to 8 TCP clients"]
@@ -132,7 +157,7 @@ In one terminal, start the host with a loopback address. Substitute your serial 
 wio COM3 -S inet:127.0.0.1:5000
 ```
 
-Open another terminal under the same account. The client uses the host’s default key automatically.
+Open another terminal under the same account. This loopback example uses plaintext.
 
 ```sh
 wio tcp://127.0.0.1:5000
@@ -144,28 +169,30 @@ Run `wio --list` on the machine with the adapter. Choose one host command and re
 
 | Host | Example at 115200 8N1 |
 | --- | --- |
-| Linux | `wio /dev/ttyUSB0 -S inet:192.168.1.100:5000` |
-| macOS | `wio /dev/cu.usbserial-1234 -S inet:192.168.1.100:5000` |
-| Windows | `wio COM3 -S inet:192.168.1.100:5000` |
+| Linux | `wio /dev/ttyUSB0 --tls -S inet:192.168.1.100:5000` |
+| macOS | `wio /dev/cu.usbserial-1234 --tls -S inet:192.168.1.100:5000` |
+| Windows | `wio COM3 --tls -S inet:192.168.1.100:5000` |
 
 For a 1.5 Mbaud UART, add `-b 1500000` on the host. Keep the host running.
 
 ### Join from another workstation
 
-On first use, the host generates a 32-byte key at `%LOCALAPPDATA%\wio\bridge.key` on Windows or `~/.wio/bridge.key` on Linux and macOS. Transfer that file privately to the client as `lab.key` in the user’s home directory. Keep the file binary and restrict access to its owner.
+For a trusted isolated network, omit `--tls` on the host and run `wio tcp://192.168.1.100:5000` on the client. The encrypted examples below use the shared key.
+
+When using `--tls`, the host generates a 32-byte key at `%USERPROFILE%\.ssh\wio\bridge.key` on Windows or `~/.ssh/wio/bridge.key` on Linux and macOS. Transfer that file privately to the client as `lab.key` in the user’s home directory. Keep the file binary and restrict access to its owner.
 
 **Linux or macOS client**
 
 ```bash
 chmod 600 "$HOME/lab.key"
-WIO_KEY_FILE="$HOME/lab.key" wio tcp://192.168.1.100:5000
+WIO_KEY_FILE="$HOME/lab.key" wio --tls tcp://192.168.1.100:5000
 ```
 
 **Windows client in PowerShell**
 
 ```powershell
 $env:WIO_KEY_FILE = "$HOME\lab.key"
-wio tcp://192.168.1.100:5000
+wio --tls tcp://192.168.1.100:5000
 ```
 
 `WIO_KEY_FILE` overrides the default for hosts and clients. It must point to an existing file using an absolute path. The PowerShell setting persists in that shell. Run `Remove-Item Env:WIO_KEY_FILE` to restore the default.
@@ -174,13 +201,13 @@ Anyone with the key can operate the console or impersonate the host. To revoke a
 
 ### Session status
 
-The first client should see `TCP 1/8`. Connect a second client and check that both show `TCP 2/8`. The host is excluded from the count.
+Interactive sessions reserve the last terminal row for status. Console output scrolls above it, including after a resize. The first client should see `TCP 1/8`. Connect a second client and check that both show `TCP 2/8`. The host is excluded from the count.
 
 ```text
- TCP 3/8  |  Client #2 sending  |  TLS 1.3  |  Client #1  |  Ctrl-T ?
+ TCP 3/8  |  TLS 1.3  |  lee@lab sending  |  sam@desk  |  Ctrl-T ?
 ```
 
-The status row highlights another writer for two seconds. It does not lock input. Client numbers can be reused after disconnect. The alert contains no keystrokes, but the target may echo input to everyone. With redirected output, status goes to stderr and stdout carries device data.
+The status row highlights another writer for two seconds. On the host and clients, matching device echoes of client input keep their color after the alert clears. The tag [3 sam@lab] identifies the sending slot and its reported username and hostname. Tags appear only in interactive displays. Each of the eight client slots uses a different full-row background for plain console lines. Complex prompts and cursor controls can limit the fill. Colors follow the slot and may change on reconnect. Matching is best effort within 1.5 seconds. Delayed, edited or interleaved echoes may miss the highlight. It does not lock input. Names are self-reported labels, not proof of identity. Press **Ctrl-T** then **u** to list sessions. The alert contains no keystrokes, but the target may echo input to everyone. With redirected output, status goes to stderr and stdout carries device data.
 
 ## Troubleshooting
 

@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+import fcntl
+import struct
+import termios
 import os
+import json
+import pwd
 import select
 import socket
 import subprocess
@@ -35,14 +40,63 @@ with tempfile.TemporaryDirectory() as home:
         sock.bind(("127.0.0.1", 0))
         address = "127.0.0.1:%d" % sock.getsockname()[1]
     try:
-        host = start(path, "-S", "inet:" + address)
+        target = "tcp://" + address
+        directory = home + "/.config/wio"
+        os.makedirs(directory, 0o700)
+        config = directory + "/settings.json"
+        with open(config, "w") as file:
+            json.dump({"autoStart": "host", "profiles": {
+                "host": {"target": path, "ip": "127.0.0.1", "port": int(address.split(":")[1]), "baudrate": 115200,
+                         "parity": "none", "stopbits": 1, "databits": 8, "flow": "none"},
+                "remote": {"ip": "127.0.0.1", "port": int(address.split(":")[1]), "reconnect": False}}}, file)
+
+        def saved(*args):
+            child = subprocess.Popen([sys.argv[1], *args], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+            children.append(child)
+            return child
+
+        plain = subprocess.Popen([sys.argv[1]], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        children.append(plain)
+        expect(plain.stderr.fileno(), b"Connected")
+        peer = saved("--settings", config, "--profile", "remote")
+        expect(peer.stderr.fileno(), b"1/8")
+        assert not os.path.exists(home + "/.ssh/wio/bridge.key")
+        peer.stdin.write(bytes(range(256)))
+        expect(master, bytes(range(256)))
+        os.write(master, b"plain reply")
+        expect(peer.stdout.fileno(), b"plain reply")
+        for proc in (peer, plain):
+            proc.terminate()
+            proc.wait(timeout=5)
+        children.clear()
+        for fields in ({"ip": "::1"}, {"port": 5000}, {"ip": "bad", "port": 12},
+                       {"ip": "::1", "port": "12"}, {"ip": "::1", "port": 65536}):
+            with open(config, "w") as file:
+                json.dump({"autoStart": "bad", "profiles": {"bad": fields}}, file)
+            assert saved().wait(timeout=3) == 2
+        children.clear()
+        for invalid in ('{}', '{"profiles":{}}', '{"profiles":{"host":{"target":"-h"}}}',
+                        '{"autoStart":"x","profiles":{"x":{"target":"COM1","tls":1}}}'):
+            with open(config, "w") as file:
+                file.write(invalid)
+            assert saved().wait(timeout=3) == 2
+        children.clear()
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            address = "127.0.0.1:%d" % sock.getsockname()[1]
+        host = start(path, "--tls", "-S", "inet:" + address)
         expect(host.stderr.fileno(), b"Connected")
-        key = home + "/.wio/bridge.key"
+        key = home + "/.ssh/wio/bridge.key"
         assert os.stat(key).st_mode & 0o777 == 0o600
         target = "tcp://" + address
-        a = start(target)
+        wrong = start(target)
+        assert wrong.wait(timeout=10) != 0
+        children.remove(wrong)
+        a = start("--tls", target)
         expect(a.stderr.fileno(), b"1/8")
-        b = start(target)
+        b = start("--tls", target)
         expect(b.stderr.fileno(), b"2/8")
         expect(a.stderr.fileno(), b"2/8")
         data = bytes(range(256))
@@ -51,18 +105,79 @@ with tempfile.TemporaryDirectory() as home:
             expect(proc.stdout.fileno(), data)
         a.stdin.write(data)
         expect(master, data)
-        expect(b.stderr.fileno(), b"Client #1 sending")
+        expect(b.stderr.fileno(), f"{pwd.getpwuid(os.geteuid()).pw_name[:31]}@{socket.gethostname()[:32]} sending".encode())
+        screen, tty = os.openpty()
+        try:
+            fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 8, 100, 0, 0))
+            console = subprocess.Popen([sys.argv[1], "-n", "--tls", target], stdin=tty, stdout=tty, stderr=tty)
+            children.append(console)
+            expect(screen, b"\033[1;7r\033[7;1H")
+            expect(a.stderr.fileno(), b"3/8")
+            for label, chunk in [
+                ("Shift + mav", b"MAV"), ("Ctrl-C", b"\x03"),
+                ("Up and Shift-Left", b"\x1b[A\x1b[1;2D"), ("Tab and DEL", b"\t\x7f"),
+                ("Literal Ctrl-T", b"\x14\x14"), ("UTF-8 paste", b"echo \xce\xbb\r\n" * 250),
+                ("Bracketed paste", b"\x1b[200~a\nb\x1b[201~")
+            ]:
+                expected = b"\x14" if chunk == b"\x14\x14" else chunk
+                assert os.write(screen, chunk) == len(chunk)
+                received = b""
+                while len(received) < len(expected):
+                    assert select.select([master], [], [], 5)[0], label
+                    received += os.read(master, 4096)
+                assert received == expected and not select.select([master], [], [], 0.1)[0], label
+                print(f"{label:20} {chunk[:16]!r:34} {received[:16]!r:34} {len(received):4} PASS", flush=True)
+            os.write(master, b"first\r\nsecond\r\n")
+            expect(screen, b"second")
+            fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 6, 90, 0, 0))
+            expect(screen, b"\033[1;5r\033[5;1H")
+            time.sleep(0.8)  # End the previous writer notification burst.
+            a.stdin.write(b"uptime\r")
+            expect(master, b"uptime\r")
+            expect(screen, b" sending")
+            os.write(master, b"uptime\r\nboard ready\r\n")
+            name = f"{pwd.getpwuid(os.geteuid()).pw_name[:31]}@{socket.gethostname()[:32]}".encode()
+            expect(screen, b"\033[30;106m\r[1 " + name + b"] \033[Kuptime\033[39;49m")
+            expect(a.stdout.fileno(), b"uptime\r\nboard ready\r\n")
+            expect(screen, b"Idle")
+            extra = []
+            for count in range(4, 9):
+                other = start("--tls", target)
+                extra.append(other)
+                expect(other.stderr.fileno(), f"{count}/8".encode())
+            palette = [106, 103, 102, 105, 101, 44, 107, 45]
+            for slot, sender in enumerate([a, b, console, *extra]):
+                cmd = f"slot-{slot+1}".encode()
+                os.write(master, b"board# ")
+                expect(screen, b"board# ")
+                os.write(screen if sender == console else sender.stdin.fileno(), cmd + b"\r")
+                expect(master, cmd + b"\r")
+                os.write(master, cmd + b"\r\n")
+                bg = palette[slot]
+                color = f"\033[{97 if bg < 100 else 30};{bg}m".encode()
+                expect(screen, color + f"\r[{slot+1} ".encode() + name + b"] board# \033[K" + cmd + b"\033[39;49m")
+            print("Eight full-row client colors and sender tags passed")
+            for other in extra:
+                other.terminate()
+                other.wait(timeout=5)
+            expect(a.stderr.fileno(), b"3/8")
+            console.terminate()
+            console.wait(timeout=5)
+            expect(a.stderr.fileno(), b"2/8")
+        finally:
+            os.close(tty)
+            os.close(screen)
         assert start(key).wait(timeout=5) == 2
         os.environ["WIO_KEY_FILE"] = home + "/link"
         os.symlink(key, home + "/link")
-        assert start(target).wait(timeout=5) == 2
+        assert start("--tls", target).wait(timeout=5) == 2
         os.environ["WIO_KEY_FILE"] = key
         os.chmod(key, 0o644)
-        assert start(target).wait(timeout=5) != 0
+        assert start("--tls", target).wait(timeout=5) != 0
         os.chmod(key, 0o600)
         with open(key, "wb") as f:
             f.write(os.urandom(32))
-        assert start(target).wait(timeout=10) != 0
+        assert start("--tls", target).wait(timeout=10) != 0
         b.terminate()
         expect(a.stderr.fileno(), b"1/8")
         print("Serial, TLS, key checks, membership and writer alerts passed")

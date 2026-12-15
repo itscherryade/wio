@@ -16,3 +16,7 @@ $hash = 'bad'
 try { & $run; throw 'Accepted invalid checksum' }
 catch { if ($_.Exception.Message -ne 'Checksum mismatch') { throw } }
 if ((Get-FileHash "$env:LOCALAPPDATA\wio\bin\wio.exe").Hash -ne (Get-FileHash $binary).Hash) { throw 'Changed binary' }
+
+try { & $run -ServiceProfile 'bad profile'; throw 'Invalid service name accepted' }
+catch [System.Management.Automation.ParameterBindingException] {}
+if (!(& $binary --help | Select-String -SimpleMatch 'wio --service ')) { throw 'Missing SCM capability' }

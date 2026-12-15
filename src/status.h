@@ -7,11 +7,33 @@ struct session_view {
 };
 
 static struct session_view view;
+static char session_names[MAX_PEERS + 1][NAME_SIZE];
+
+static const char *slot_color(int slot)
+{
+    static const char *const palette[MAX_PEERS + 1] = {
+        "\033[30;103m", "\033[30;106m", "\033[30;103m", "\033[30;102m",
+        "\033[30;105m", "\033[30;101m", "\033[97;44m", "\033[30;107m", "\033[97;45m"
+    };
+    return palette[slot];
+}
+
+static void list_sessions(void)
+{
+    for (int i = 0; i <= MAX_PEERS; i++)
+        if (session_names[i][0]) fprintf(stderr, "\r\n%s %s%s", i ? "Client" : "Host",
+                                 session_names[i], i == view.self ? " (you)" : "");
+    fputs("\r\n", stderr);
+}
 static HANDLE display_handle;
 #ifdef _WIN32
 static DWORD display_mode;
 #endif
 static int rows, columns;
+static char prompt[512];
+static unsigned prompt_len;
+static bool complex_line;
+static unsigned char tagged_slot;
 static bool redraw;
 
 static void display_write(const char *text)
@@ -36,6 +58,9 @@ static void status_end(void)
 #endif
     }
     rows = columns = 0;
+    tagged_slot = 0;
+    prompt_len = 0;
+    complex_line = false;
     view = (struct session_view){0};
 }
 
@@ -71,32 +96,31 @@ static void status_draw(void)
     if (ioctl(2, TIOCGWINSZ, &ws)) return;
     int height = ws.ws_row, width = ws.ws_col;
 #endif
-    if (height < 3 || width < 12) return;
-    char line[256], label[128], activity[48];
+    if (height < 3 || width < 12) {
+        if (rows) display_write("\033[r");
+        rows = columns = 0;
+        return;
+    }
+    char line[320], label[240], activity[88];
     if (height != rows || width != columns) {
+        // A saved cursor can be on the reserved row when a terminal starts
+        // or shrinks. Explicitly enter the last scrolling row before output.
         rows = height;
         columns = width;
-#ifdef _WIN32
-        if (info.dwCursorPosition.Y >= info.srWindow.Bottom - 1)
-            display_write("\r\n\r\n\033[1A");
-#else
-        if (!rows) display_write("\r\n\r\n\033[1A");
-#endif
-        snprintf(line, sizeof line, "\x1b" "7\033[1;%dr\x1b" "8", rows - 1);
+        snprintf(line, sizeof line, "\033[r\r\n\r\n\033[1;%dr\033[%d;1H",
+                 rows - 1, rows - 1);
         display_write(line);
         redraw = true;
     }
     if (!redraw) return;
     redraw = false;
     if (!view.expires) snprintf(activity, sizeof activity, "Idle");
-    else if (view.writer) snprintf(activity, sizeof activity, "Client #%d sending", view.writer);
-    else snprintf(activity, sizeof activity, "Host sending");
-    char name[24] = "Host";
-    if (view.self) snprintf(name, sizeof name, "Client #%d", view.self);
-    snprintf(label, sizeof label, " TCP %d/%d  |  %s  |  TLS 1.3  |  %s  |  Ctrl-T ?",
-             view.count, MAX_PEERS, activity, name);
-    snprintf(line, sizeof line, "\x1b" "7\033[%d;1H\033[%sm\033[2K%.*s\033[0m\x1b" "8",
-             rows, view.expires ? "30;103" : "97;44", columns - 1, label);
+    else snprintf(activity, sizeof activity, "%s sending", session_names[view.writer]);
+    const char *name = local_name();
+    snprintf(label, sizeof label, " TCP %d/%d  |  %s  |  %s  |  %s  |  Ctrl-T ?",
+             view.count, MAX_PEERS, use_tls ? "TLS 1.3" : "PLAINTEXT", activity, name);
+    snprintf(line, sizeof line, "\x1b" "7\033[%d;1H%s\033[2K%.*s\033[0m\x1b" "8",
+             rows, view.expires ? slot_color(view.writer) : "\033[97;44m", columns - 1, label);
     display_write(line);
 }
 
@@ -113,8 +137,7 @@ static void status_alert(int writer)
     ULONGLONG now = GetTickCount64();
     if (writer != view.writer || now >= view.expires) {
         if (!display_handle) {
-            if (writer) fprintf(stderr, "Client #%d sending\n", writer);
-            else fputs("Host sending\n", stderr);
+            fprintf(stderr, "%s sending\n", session_names[writer]);
         }
         redraw = true;
     }

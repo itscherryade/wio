@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Build only committed code and keep its exact source in the same archive.
-param([switch]$Installer)
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
@@ -30,17 +29,6 @@ try {
     & tar.exe -a -cf $zip -C $stage.FullName $name
     if ($LASTEXITCODE) { throw 'Could not package wio' }
     Get-FileHash -Algorithm SHA256 $zip
-    if ($Installer) {
-        $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-        $iscc = if ($compiler) { $compiler.Source } else {
-            @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
-              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-        }
-        if (!$iscc) { throw 'Install Inno Setup 6 or add ISCC.exe to PATH.' }
-        & $iscc /Qp "/O$PSScriptRoot\build" "/DBundle=$bundle" "/DRevision=$($revision.Substring(0,12))" "$source\installer\wio.iss"
-        if ($LASTEXITCODE) { throw 'Installer compilation failed' }
-        Get-FileHash -Algorithm SHA256 "$PSScriptRoot\build\wio-setup-x64.exe"
-    }
 } finally {
     Pop-Location
 }
