@@ -4,6 +4,13 @@ export HOME
 HOME=$(mktemp -d)
 trap 'rm -rf "$HOME"' EXIT
 export SHELL=/bin/bash
+(
+    uname() { if [[ $1 == -s ]]; then echo Darwin; else echo x86_64; fi; }
+    export -f uname
+    if bash install.sh 2>"$HOME/error"; then exit 1; fi
+    grep -q 'requires Apple silicon' "$HOME/error"
+    test ! -e "$HOME/.local"
+)
 unset WIO_VERSION
 export expected_url=https://github.com/itscherryade/wio/releases/latest/download
 export BINARY=$1

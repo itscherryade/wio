@@ -111,8 +111,9 @@ jobs:
         include:
           - {os: ubuntu-22.04, asset: wio-linux-x86_64, arch: x86_64}
           - {os: ubuntu-24.04-arm, asset: wio-linux-arm64, arch: aarch64}
-          - {os: macos-26, asset: wio-macos-arm64, arch: arm64}
-          - {os: macos-15-intel, asset: wio-macos-x86_64, arch: x86_64}
+          - os: ${{ github.event_name == 'pull_request' && 'macos-15' || 'macos-latest' }}
+            asset: wio-macos-arm64
+            arch: arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -164,14 +165,13 @@ jobs:
           merge-multiple: true
       - uses: actions/download-artifact@v5
         with:
-          pattern: wio-macos-*
+          name: wio-macos-arm64
           path: release
-          merge-multiple: true
-      - name: Verify all five distributions
+      - name: Verify all four distributions
         working-directory: release
         run: |
           set -euo pipefail
-          for file in wio-{linux,macos}-{arm64,x86_64}; do
+          for file in wio-linux-{arm64,x86_64} wio-macos-arm64; do
             cat "$file.sha256" >> SHA256SUMS.txt
             rm "$file.sha256"
           done

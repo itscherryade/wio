@@ -8,7 +8,12 @@ case "$(uname -s)" in
     *) echo "Use install.ps1 on Windows." >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
-    x86_64) arch=x86_64 ;;
+    x86_64)
+        if [[ $os == macos ]]; then
+            echo "macOS requires Apple silicon. Use a native ARM64 shell." >&2
+            exit 1
+        fi
+        arch=x86_64 ;;
     arm64|aarch64) arch=arm64 ;;
     *) echo "Unsupported architecture" >&2; exit 1 ;;
 esac

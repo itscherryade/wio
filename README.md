@@ -20,7 +20,7 @@ $script = curl.exe -fsSL https://raw.githubusercontent.com/itscherryade/wio/main
 
 ### Linux and macOS
 
-The installer selects x86-64 or ARM64 automatically. macOS requires version 15 or later.
+Linux supports x86-64 and ARM64. macOS requires Apple silicon and macOS 15 or later. Run the command in a native ARM64 shell.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | bash
