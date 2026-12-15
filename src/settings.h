@@ -160,7 +160,7 @@ static void create_settings(const char *home, const char *path)
         "      \"parity\": \"none\", \"stopbits\": 1, \"flow\": \"none\",\n"
         "      \"ip\": \"127.0.0.1\", \"port\": 5000, \"tls\": true\n"
         "    },\n"
-        "    \"client\": { \"ip\": \"127.0.0.1\", \"port\": 5000, \"tls\": true }\n"
+        "    \"remote\": { \"ip\": \"127.0.0.1\", \"port\": 5000, \"tls\": true }\n"
         "  }\n"
         "}\n";
 #undef STARTER_DEVICE

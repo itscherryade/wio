@@ -52,9 +52,9 @@ with tempfile.TemporaryDirectory() as home:
         with open(config) as file:
             starter = json.load(file)
         assert "autoStart" not in starter
-        assert set(starter["profiles"]) == {"server", "client"}
+        assert set(starter["profiles"]) == {"server", "remote"}
         assert starter["profiles"]["server"]["target"].startswith("/dev/")
-        assert "target" not in starter["profiles"]["client"]
+        assert "target" not in starter["profiles"]["remote"]
         with open(config, "w") as file:
             file.write("invalid user settings")
         assert first_run().returncode == 2

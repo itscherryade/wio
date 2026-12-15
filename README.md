@@ -76,7 +76,7 @@ If kernel messages reach the UART but no login prompt appears, check the userspa
 
 Run `wio` without arguments to create [settings.json](examples/settings.json) at `~/.config/wio/settings.json` and open the picker. Existing files are left untouched. Edit the file to save your settings. Picker choices apply only to the current session.
 
-`server` opens a serial device and listens for connections. `client` connects to that listener. These are editable profile names. The example uses Windows and loopback.
+`server` opens a serial device and listens for connections. `remote` connects to that listener. These are editable profile names. The example uses Windows and loopback.
 
 ```json
 {
@@ -86,12 +86,12 @@ Run `wio` without arguments to create [settings.json](examples/settings.json) at
       "parity": "none", "stopbits": 1, "flow": "none",
       "ip": "127.0.0.1", "port": 5000, "tls": true
     },
-    "client": { "ip": "127.0.0.1", "port": 5000, "tls": true }
+    "remote": { "ip": "127.0.0.1", "port": 5000, "tls": true }
   }
 }
 ```
 
-Replace `COM3` with your device. Run `wio --profile server`, then `wio --profile client` in another terminal. To start the server automatically, add `"autoStart": "server",` just before `"profiles"`. Add more named profiles for other ports and run one process per profile. Use both ip and port for networking. With a serial target, ip selects the local address to bind. Without a target, ip selects the bridge to connect to. Use an IPv4 or unbracketed IPv6 address and an integer port from 1 to 65535. Omit both fields for local serial access. Optional fields include `reconnect` (default true), `localEcho` (default false), and `keyFile` (absolute path with `tls` enabled). Use forward slashes or escaped backslashes for Windows paths. For example, add `"keyFile": "C:/Users/sam/.ssh/wio/bridge.key"` for an existing shared key. Omit the field to use the default under `~/.ssh/wio/`. Keep key material outside the JSON file. The TLS transport uses a binary shared key, not an X.509 certificate.
+Replace `COM3` with your device. Run `wio --profile server`, then `wio --profile remote` in another terminal. To start the server automatically, add `"autoStart": "server",` just before `"profiles"`. Add more named profiles for other ports and run one process per profile. Use both ip and port for networking. With a serial target, ip selects the local address to bind. Without a target, ip selects the bridge to connect to. Use an IPv4 or unbracketed IPv6 address and an integer port from 1 to 65535. Omit both fields for local serial access. Optional fields include `reconnect` (default true), `localEcho` (default false), and `keyFile` (absolute path with `tls` enabled). Use forward slashes or escaped backslashes for Windows paths. For example, add `"keyFile": "C:/Users/sam/.ssh/wio/bridge.key"` for an existing shared key. Omit the field to use the default under `~/.ssh/wio/`. Keep key material outside the JSON file. The TLS transport uses a binary shared key, not an X.509 certificate.
 
 Use `wio --settings FILE --profile NAME` to select another file. Explicit device and TCP commands bypass saved settings. Files support up to 32 profiles and 64 KiB. Use literal text with escaped quotes, slashes or backslashes. The v0.1.0 binaries predate profiles and protocol v2. Build from source until the next release.
 
