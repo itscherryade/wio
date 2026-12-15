@@ -105,11 +105,20 @@ with tempfile.TemporaryDirectory() as home:
             children.append(console)
             expect(screen, b"\033[1;7r\033[7;1H")
             expect(a.stderr.fileno(), b"3/8")
-            # Interactive bytes at the UART, including a literal command prefix.
-            for chunk in (b"MAV\x03\x1b[A\x1b[1;2D\t\x7f", b"\x14\x14",
-                          b"echo \xce\xbb\r\n" * 250, b"\x1b[200~a\nb\x1b[201~"):
-                os.write(screen, chunk)
-                expect(master, b"\x14" if chunk == b"\x14\x14" else chunk)
+            for label, chunk in [
+                ("Shift + mav", b"MAV"), ("Ctrl-C", b"\x03"),
+                ("Up and Shift-Left", b"\x1b[A\x1b[1;2D"), ("Tab and DEL", b"\t\x7f"),
+                ("Literal Ctrl-T", b"\x14\x14"), ("UTF-8 paste", b"echo \xce\xbb\r\n" * 250),
+                ("Bracketed paste", b"\x1b[200~a\nb\x1b[201~")
+            ]:
+                expected = b"\x14" if chunk == b"\x14\x14" else chunk
+                assert os.write(screen, chunk) == len(chunk)
+                received = b""
+                while len(received) < len(expected):
+                    assert select.select([master], [], [], 5)[0], label
+                    received += os.read(master, 4096)
+                assert received == expected and not select.select([master], [], [], 0.1)[0], label
+                print(f"{label:20} {chunk[:16]!r:34} {received[:16]!r:34} {len(received):4} PASS", flush=True)
             os.write(master, b"first\r\nsecond\r\n")
             expect(screen, b"second")
             fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 6, 90, 0, 0))
