@@ -1,0 +1,21 @@
+[Unit]
+Description=wio serial bridge for %i
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=wio
+SupplementaryGroups=dialout
+ExecStart=/usr/local/bin/wio --settings /etc/wio/settings.json --profile %i
+Restart=on-failure
+RestartSec=5
+StandardInput=null
+StandardOutput=null
+StandardError=journal
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

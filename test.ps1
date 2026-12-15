@@ -22,7 +22,7 @@ foreach ($argsLine in @(@("-b", "115200", "--version"), @("--baudrate=115200", "
 }
 & $exe --list
 if ($LASTEXITCODE) { throw 'Enumeration failed' }
-foreach ($case in 'tcp://localhost:0','tcp://[::1]:65536','tcp://host:123 -b 9600','tcp://host:123 -S inet:123','COM1 -S inet:65536','COM0','--invalid COM3','-b 0 COM2','COM2 --parity=bad','-f invalid COM3','COM2 COM3') {
+foreach ($case in '--service','--service --settings relative.json --profile board','tcp://localhost:0','tcp://[::1]:65536','tcp://host:123 -b 9600','tcp://host:123 -S inet:123','COM1 -S inet:65536','COM0','--invalid COM3','-b 0 COM2','COM2 --parity=bad','-f invalid COM3','COM2 COM3') {
     $invalid = [Diagnostics.ProcessStartInfo]::new($exe, $case)
     $invalid.UseShellExecute = $false
     $proc = [Diagnostics.Process]::Start($invalid)

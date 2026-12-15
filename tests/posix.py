@@ -56,7 +56,9 @@ with tempfile.TemporaryDirectory() as home:
             children.append(child)
             return child
 
-        plain = saved()
+        plain = subprocess.Popen([sys.argv[1]], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        children.append(plain)
         expect(plain.stderr.fileno(), b"Connected")
         peer = saved("--settings", config, "--profile", "remote")
         expect(peer.stderr.fileno(), b"1/8")

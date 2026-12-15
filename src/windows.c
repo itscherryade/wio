@@ -376,6 +376,14 @@ static bool write_all(HANDLE h, const char *buf, DWORD n)
     return true;
 }
 
+static bool service_mode;
+static volatile LONG stop_requested;
+
+static bool stopping_service(void)
+{
+    return service_mode && InterlockedCompareExchange(&stop_requested, 0, 0);
+}
+
 enum result { DONE, RETRY, FAILED };
 
 static enum result session(HANDLE port, struct channel *remote)
@@ -384,6 +392,7 @@ static enum result session(HANDLE port, struct channel *remote)
     bool prefix = false, dtr = true, rts = true;
     char data[8192];
     for (;;) {
+        if (stopping_service()) return DONE;
         DWORD received = 0;
         if (tcp || option.socket) status_draw();
         if (tcp) {
@@ -392,6 +401,10 @@ static enum result session(HANDLE port, struct channel *remote)
             received = (DWORD)n;
         } else if (!ReadFile(port, data, sizeof data, &received, NULL)) return RETRY;
         if (listener != INVALID_SOCKET && !bridge_io(port, data, (int)received)) return FAILED;
+        if (service_mode) {
+            if (!received) Sleep(5);
+            continue;
+        }
         if (received && !display_serial(output, data, received)) return FAILED;
         if (WaitForSingleObject(ready, received ? 0 : 10) != WAIT_OBJECT_0) continue;
         if (!length) {
@@ -464,14 +477,17 @@ static int run(int n)
 {
     char path[32];
     snprintf(path, sizeof path, "\\\\.\\COM%d", n);
-    input = GetStdHandle(STD_INPUT_HANDLE);
-    output = GetStdHandle(STD_OUTPUT_HANDLE);
-    interactive = GetConsoleMode(input, &saved_mode) != 0;
-    ready = CreateEvent(NULL, FALSE, FALSE, NULL);
-    consumed = CreateEvent(NULL, FALSE, FALSE, NULL);
-    if (!ready || !consumed) return 1;
-    bool started = false, waiting = false;
+    if (!service_mode) {
+        input = GetStdHandle(STD_INPUT_HANDLE);
+        output = GetStdHandle(STD_OUTPUT_HANDLE);
+        interactive = GetConsoleMode(input, &saved_mode) != 0;
+        ready = CreateEvent(NULL, FALSE, FALSE, NULL);
+        consumed = CreateEvent(NULL, FALSE, FALSE, NULL);
+        if (!ready || !consumed) return 1;
+    }
+    bool started = service_mode, waiting = false;
     for (;;) {
+        if (stopping_service()) return 0;
         bool tcp = n < 0;
         SOCKET sock = tcp ? dial() : INVALID_SOCKET;
         HANDLE port = tcp ? INVALID_HANDLE_VALUE : CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL,
@@ -526,7 +542,7 @@ static int run(int n)
             }
             if (!tcp)
                 fprintf(stderr, "Connected to COM%d at %d baud\n", n, option.baudrate);
-            if (tcp || option.socket) status_begin();
+            if (!service_mode && (tcp || option.socket)) status_begin();
             enum result result = session(port, remote);
             DWORD error = GetLastError();
             status_end();
@@ -554,13 +570,14 @@ static int run(int n)
     }
 }
 
-int main(int argc, char **argv)
+static int run_app(int argc, char **argv)
 {
     if (!load_settings(&argc, &argv)) {
         fputs("Cannot load settings.json or selected profile. Check --settings FILE and --profile NAME.\n", stderr);
         return 2;
     }
     int n = parse_args(argc, argv);
+    if (service_mode && (n <= 0 || !option.socket)) return 2;
     if (n == PICK_ANY || n == PICK_SERIAL) n = pick_target(n == PICK_ANY);
     if (n == CANCEL) return 0;
     if (!n) {
@@ -591,4 +608,55 @@ int main(int argc, char **argv)
     if (network && use_tls) free_tls();
     if (network) WSACleanup();
     return status;
+}
+
+static SERVICE_STATUS_HANDLE service_handle;
+static int saved_argc;
+static char **saved_argv;
+
+static void report_state(DWORD state, DWORD error)
+{
+    SERVICE_STATUS status = {0};
+    status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
+    status.dwCurrentState = state;
+    status.dwWin32ExitCode = error;
+    if (state == SERVICE_RUNNING)
+        status.dwControlsAccepted = SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN;
+    if (state == SERVICE_STOP_PENDING) {
+        status.dwCheckPoint = 1;
+        status.dwWaitHint = 10000;
+    }
+    SetServiceStatus(service_handle, &status);
+}
+
+static void WINAPI service_control(DWORD code)
+{
+    if (code == SERVICE_CONTROL_STOP || code == SERVICE_CONTROL_SHUTDOWN) {
+        report_state(SERVICE_STOP_PENDING, NO_ERROR);
+        InterlockedExchange(&stop_requested, 1);
+    }
+}
+
+static void WINAPI service_start(DWORD count, LPWSTR *args)
+{
+    if (!count) return;
+    service_handle = RegisterServiceCtrlHandlerW(args[0], service_control);
+    if (!service_handle) return;
+    service_mode = true;
+    report_state(SERVICE_RUNNING, NO_ERROR);
+    int result = run_app(saved_argc, saved_argv);
+    report_state(SERVICE_STOPPED, result == 2 ? ERROR_INVALID_DATA :
+                 result ? ERROR_GEN_FAILURE : NO_ERROR);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 2 || strcmp(argv[1], "--service")) return run_app(argc, argv);
+    if (argc != 6 || strcmp(argv[2], "--settings") || strcmp(argv[4], "--profile") ||
+        strlen(argv[3]) < 3 || argv[3][1] != ':' ||
+        (argv[3][2] != '\\' && argv[3][2] != '/')) return 2;
+    saved_argc = argc - 1;
+    saved_argv = argv + 1;
+    SERVICE_TABLE_ENTRYW table[] = {{L"", service_start}, {NULL, NULL}};
+    return StartServiceCtrlDispatcherW(table) ? 0 : 1;
 }

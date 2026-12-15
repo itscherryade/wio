@@ -98,6 +98,10 @@ Replace `COM3` with your device. Use `wio --profile viewer` in another terminal.
 
 Use `wio --settings FILE --profile NAME` to select another file. Explicit device and TCP commands bypass saved settings. Files support up to 32 profiles and 64 KiB. Use literal text with escaped quotes, slashes or backslashes. The v0.1.0 binaries predate profiles and protocol v2. Build from source until the next release.
 
+### Run a bridge at boot
+
+Follow [Run a serial bridge at boot](docs/services.md) for Windows Services, systemd and macOS launchd. Each service selects one named profile from a machine-wide settings file. It can run before login and reconnect when the adapter returns.
+
 ## Session controls
 
 Hold Shift and type MAV to send uppercase MAV. Arrow keys and other shortcuts send the byte sequences produced by your terminal. Ctrl-C goes to the target. In Windows Terminal, select text and use Ctrl-Shift-C to copy or Ctrl-Shift-V to paste. On macOS use Command-C and Command-V. Pasted newlines can execute shell commands immediately. Use redirected input for binary data containing Ctrl-T.
