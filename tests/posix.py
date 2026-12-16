@@ -21,6 +21,7 @@ def expect(fd, token):
         chunk = os.read(fd, 4096)
         assert chunk, (token, data)
         data += chunk
+    return data
 
 
 with tempfile.TemporaryDirectory() as home:
@@ -236,6 +237,28 @@ with tempfile.TemporaryDirectory() as home:
             console.terminate()
             console.wait(timeout=5)
             expect(a.stderr.fileno(), b"2/8")
+            with open(config, "w") as file:
+                json.dump({"profiles": {"remote": dict(target=target, tls=True, color=False,
+                                                       senderTags=False, reconnect=False)}}, file)
+            for flags, colored, tagged in [([], False, False), (["--tags"], False, True),
+                                            (["--colour", "--no-tags"], True, False)]:
+                proc = subprocess.Popen([sys.argv[1], "--settings", config, "--profile", "remote", *flags],
+                                        stdin=tty, stdout=tty, stderr=tty)
+                children.append(proc)
+                expect(screen, b"3/8")
+                expect(a.stderr.fileno(), b"3/8")
+                time.sleep(0.8)
+                a.stdin.write(b"probe\r")
+                expect(master, b"probe\r")
+                expect(screen, b" sending")
+                os.write(master, b"probe\r\n")
+                line = expect(screen, b"probe")
+                assert (b"\033[30;106m" in line) == colored, line
+                assert (b"[1 " + name in line) == tagged, line
+                proc.terminate()
+                proc.wait(timeout=5)
+                expect(a.stderr.fileno(), b"2/8")
+            print("Profile and CLI output controls passed")
         finally:
             os.close(tty)
             os.close(screen)

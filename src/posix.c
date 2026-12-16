@@ -357,7 +357,7 @@ cleanup:
 
 int main(int argc, char **argv)
 {
-    if (!load_settings(&argc, &argv)) {
+    if (!output_args(&argc, argv) || !load_settings(&argc, &argv)) {
         fputs("Cannot load settings.json or selected profile. Check --settings FILE and --profile NAME.\n", stderr);
         return 2;
     }
@@ -406,7 +406,7 @@ static int run_profile(int argc, char **argv)
         case 'l': choose(true, true); return 0;
         case 'v': puts("wio (TLS 1.3, console protocol v2)"); return 0;
         case 'h':
-            puts("wio [--settings FILE] [--profile NAME | --server]\nwio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
+            puts("Output options  --color | --no-color   --tags | --no-tags\nwio [--settings FILE] [--profile NAME | --server]\nwio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
                  "    [-T --tls] [TCP defaults to plaintext] [-S inet:127.0.0.1:5000] [-n no-reconnect] [-e local-echo] [-l list]");
             return 0;
         default: return 2;

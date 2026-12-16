@@ -38,7 +38,7 @@ static char *read_string(void)
 }
 
 enum field { CFG_TARGET, CFG_LISTEN, CFG_KEY_FILE, CFG_PARITY, CFG_FLOW, CFG_IP, CFG_BAUD, CFG_DATA_BITS, CFG_STOP_BITS,
-             CFG_PORT, CFG_TLS, CFG_ECHO, CFG_RECONNECT, CFG_FIELD_COUNT };
+             CFG_PORT, CFG_TLS, CFG_ECHO, CFG_RECONNECT, CFG_COLOR, CFG_TAGS, CFG_FIELD_COUNT };
 struct profile {
     char *name;
     int group_size;
@@ -50,7 +50,7 @@ struct profile {
 static bool read_profile(struct profile *item)
 {
     static const char *const fields[] = {"target", "listen", "keyFile", "parity", "flow", "ip",
-        "baudrate", "databits", "stopbits", "port", "tls", "localEcho", "reconnect"};
+        "baudrate", "databits", "stopbits", "port", "tls", "localEcho", "reconnect", "color", "senderTags"};
     if (!take_token('{')) return false;
     do {
         char *key = read_string();
@@ -148,9 +148,46 @@ static bool read_profiles(struct profile *items, int *count)
     return take_token('}');
 }
 
+static bool color_override, tags_override;
+
+// Remove output switches before deciding between profile and direct connection syntax.
+static bool output_args(int *argc, char **argv)
+{
+    int n = 1;
+    for (int i = 1; i < *argc; i++) {
+        const char *arg = argv[i];
+        bool off = !strncmp(arg, "--no-", 5);
+        const char *name = off ? arg + 5 : arg + (strncmp(arg, "--", 2) ? 0 : 2);
+        if (!strncmp(arg, "--", 2) && (!strcmp(name, "color") || !strcmp(name, "colour"))) {
+            color_override = true;
+            use_color = !off;
+        } else if (!strcmp(arg, "--tags") || !strcmp(arg, "--no-tags")) {
+            tags_override = true;
+            sender_tags = !off;
+        } else {
+            argv[n++] = argv[i];
+            if (!strcmp(arg, "--")) {
+                while (++i < *argc) argv[n++] = argv[i];
+                break;
+            }
+            if ((!strcmp(arg, "--settings") || !strcmp(arg, "--profile") ||
+                 !strcmp(arg, "--socket") || !strcmp(arg, "--baudrate") ||
+                 !strcmp(arg, "--databits") || !strcmp(arg, "--stopbits") ||
+                 !strcmp(arg, "--parity") || !strcmp(arg, "--flow") ||
+                 (strlen(arg) == 2 && arg[0] == '-' && strchr("bdspfS", arg[1]))) &&
+                i + 1 < *argc) argv[n++] = argv[++i];
+        }
+    }
+    if (n < *argc) argv[n] = NULL;
+    *argc = n;
+    return true;
+}
+
 static bool apply_profile(struct profile *item, int *argc, char ***argv)
 {
     char **v = item->value;
+    if (!color_override && v[CFG_COLOR]) use_color = !strcmp(v[CFG_COLOR], "true");
+    if (!tags_override && v[CFG_TAGS]) sender_tags = !strcmp(v[CFG_TAGS], "true");
     int n = 0;
     profile_args[n++] = (*argv)[0];
     profile_args[n++] = v[CFG_TARGET];
@@ -198,12 +235,16 @@ static void create_settings(const char *home, const char *path)
         "      \"flow\": \"none\",\n"
         "      \"ip\": \"127.0.0.1\",\n"
         "      \"port\": 5000,\n"
-        "      \"tls\": true\n"
+        "      \"tls\": true,\n"
+        "      \"color\": true,\n"
+        "      \"senderTags\": true\n"
         "    },\n"
         "    \"remote\": {\n"
         "      \"ip\": \"127.0.0.1\",\n"
         "      \"port\": 5000,\n"
-        "      \"tls\": true\n"
+        "      \"tls\": true,\n"
+        "      \"color\": true,\n"
+        "      \"senderTags\": true\n"
         "    }\n"
         "  }\n"
         "}\n";

@@ -58,6 +58,10 @@ The TLS host creates a 32-byte key at `%USERPROFILE%\.ssh\wio\bridge.key` on Win
 | `-h`, `--help` | Print command help |
 | `-v`, `--version` | Print build information |
 
+## Session output
+
+`--no-color` disables wio highlighting. `--no-tags` hides inline sender labels. Use `--color` and `--tags` to enable them. Both default to true and override `color` and `senderTags` in the selected profile. `--colour` and `--no-colour` are aliases. Device escape sequences pass through unchanged.
+
 ## Saved profiles
 
 Use both ip and port for networking. With a serial target, ip selects the local address to bind. Without a target, ip selects the bridge to connect to. Use an IPv4 or unbracketed IPv6 address and an integer port from 1 to 65535. Omit both fields for local serial access.

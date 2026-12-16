@@ -24,7 +24,7 @@ static void usage(void)
 {
     puts("TCP defaults to plaintext. Use -T or --tls on both ends for TLS 1.3.\n"
          "wio --service --settings FILE --profile NAME (Windows Service Control Manager)\n"
-         "wio [--settings FILE] [--profile NAME | --server]\nwio [options] [COM12 | tcp://host:port] | wio --list\n"
+         "Output options  --color | --no-color   --tags | --no-tags\nwio [--settings FILE] [--profile NAME | --server]\nwio [options] [COM12 | tcp://host:port] | wio --list\n"
          "  No target: choose a COM port or TCP connection interactively\n"
          "  -b --baudrate BPS      115200\n"
          "  -d --databits 5..8     8\n"
@@ -641,7 +641,7 @@ cleanup:
 
 static int run_app(int argc, char **argv)
 {
-    if (!load_settings(&argc, &argv)) {
+    if (!output_args(&argc, argv) || !load_settings(&argc, &argv)) {
         fputs("Cannot load settings.json or selected profile. Check --settings FILE and --profile NAME.\n", stderr);
         return 2;
     }

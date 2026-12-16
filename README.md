@@ -170,6 +170,8 @@ The status row shows the active writer for two seconds. When the device echoes a
 
 With redirected output, stdout carries device bytes and stderr carries status messages.
 
+Use `wio --profile remote --no-color` to keep sender labels without highlighting. Add `--no-tags` to hide inline labels too. The session count and active writer remain visible. Save `"color": false` or `"senderTags": false` in a profile to change its defaults. The switches `--color` and `--tags` restore them for one session. Both spellings of `--colour` and `--no-colour` work.
+
 ## Start with saved settings
 
 Run `wio` without arguments to create [settings.json](examples/settings.json) at `~/.config/wio/settings.json` and open the picker. Existing files are left untouched. On Linux and macOS, automatic creation requires user-owned directories without group or public write access. Edit the file to save your settings. Picker choices apply only to the current session.
@@ -188,12 +190,16 @@ Run `wio` without arguments to create [settings.json](examples/settings.json) at
       "flow": "none",
       "ip": "127.0.0.1",
       "port": 5000,
-      "tls": true
+      "tls": true,
+      "color": true,
+      "senderTags": true
     },
     "remote": {
       "ip": "127.0.0.1",
       "port": 5000,
-      "tls": true
+      "tls": true,
+      "color": true,
+      "senderTags": true
     }
   }
 }
@@ -227,12 +233,16 @@ Multi-port profiles require wio v0.3.0 or later. Check for `--server` in `wio --
     "remote": {
       "ip": "127.0.0.1",
       "port": 5000,
-      "tls": true
+      "tls": true,
+      "color": true,
+      "senderTags": true
     },
     "remote2": {
       "ip": "127.0.0.1",
       "port": 5001,
-      "tls": true
+      "tls": true,
+      "color": true,
+      "senderTags": true
     }
   }
 }

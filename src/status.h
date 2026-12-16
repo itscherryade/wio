@@ -6,6 +6,7 @@ struct session_view {
     ULONGLONG expires;
 };
 
+static bool use_color = true, sender_tags = true;
 static struct session_view view;
 static char session_names[MAX_PEERS + 1][NAME_SIZE];
 
@@ -119,8 +120,9 @@ static void status_draw(void)
     const char *name = local_name();
     snprintf(label, sizeof label, " TCP %d/%d  |  %s  |  %s  |  %s  |  Ctrl-T ?",
              view.count, MAX_PEERS, use_tls ? "TLS 1.3" : "PLAINTEXT", activity, name);
-    snprintf(line, sizeof line, "\x1b" "7\033[%d;1H%s\033[2K%.*s\033[0m\x1b" "8",
-             rows, view.expires ? slot_color(view.writer) : "\033[97;44m", columns - 1, label);
+    snprintf(line, sizeof line, "\x1b" "7\033[%d;1H%s\033[2K%.*s%s\x1b" "8",
+             rows, use_color ? (view.expires ? slot_color(view.writer) : "\033[97;44m") : "",
+             columns - 1, label, use_color ? "\033[0m" : "");
     display_write(line);
 }
 
