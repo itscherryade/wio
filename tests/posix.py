@@ -21,11 +21,23 @@ def expect(fd, token):
         chunk = os.read(fd, 4096)
         assert chunk, (token, data)
         data += chunk
+    return data
 
 
 with tempfile.TemporaryDirectory() as home:
     os.environ["HOME"] = home
     os.environ.pop("WIO_KEY_FILE", None)
+    help_text = subprocess.check_output([sys.argv[1], "-h"])
+    assert help_text == subprocess.check_output([sys.argv[1], "--help"])
+    assert b"\033" not in help_text and b"\n      --log FILE " in help_text
+    for flags, colored in [([], True), (["--no-color"], False)]:
+        screen, tty = os.openpty()
+        try:
+            subprocess.run([sys.argv[1], *flags, "-h"], stdout=tty, check=True)
+            assert (b"\033[1;36mUsage" in expect(screen, b"Ctrl-T")) == colored
+        finally:
+            os.close(tty)
+            os.close(screen)
     children = []
 
     def start(*args):
@@ -75,9 +87,9 @@ with tempfile.TemporaryDirectory() as home:
         print("First launch and settings preservation passed")
         with open(config, "w") as file:
             json.dump({"autoStart": "host", "profiles": {
-                "host": {"target": path, "ip": "127.0.0.1", "port": int(address.split(":")[1]), "baudrate": 115200,
+                "host": {"logFile": home + "/host.log", "target": path, "ip": "127.0.0.1", "port": int(address.split(":")[1]), "baudrate": 115200,
                          "parity": "none", "stopbits": 1, "databits": 8, "flow": "none"},
-                "remote": {"ip": "127.0.0.1", "port": int(address.split(":")[1]), "reconnect": False}}}, file)
+                "remote": {"logFile": home + "/disabled.log", "ip": "127.0.0.1", "port": int(address.split(":")[1]), "reconnect": False}}}, file)
 
         def saved(*args):
             child = subprocess.Popen([sys.argv[1], *args], stdin=subprocess.PIPE,
@@ -132,13 +144,16 @@ with tempfile.TemporaryDirectory() as home:
                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         children.append(plain)
         expect(plain.stderr.fileno(), b"Connected")
-        peer = saved("--settings", config, "--profile", "remote")
+        peer = saved("--no-log", "--settings", config, "--profile", "remote")
         expect(peer.stderr.fileno(), b"1/8")
         assert not os.path.exists(home + "/.ssh/wio/bridge.key")
         peer.stdin.write(bytes(range(256)))
         expect(master, bytes(range(256)))
         os.write(master, b"plain reply")
         expect(peer.stdout.fileno(), b"plain reply")
+        assert not os.path.exists(home + "/disabled.log")
+        with open(home + "/host.log", "rb") as log:
+            assert log.read() == b"plain reply"
         for proc in (peer, plain):
             proc.terminate()
             proc.wait(timeout=5)
@@ -158,6 +173,9 @@ with tempfile.TemporaryDirectory() as home:
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             address = "127.0.0.1:%d" % sock.getsockname()[1]
+        os.symlink(home + "/host.log", home + "/linked.log")
+        assert start(path, "--log", home + "/linked.log").wait(timeout=5) == 2
+        children.pop()
         host = start(path, "--tls", "-S", "inet:" + address)
         expect(host.stderr.fileno(), b"Connected")
         key = home + "/.ssh/wio/bridge.key"
@@ -166,7 +184,7 @@ with tempfile.TemporaryDirectory() as home:
         wrong = start(target)
         assert wrong.wait(timeout=10) != 0
         children.remove(wrong)
-        a = start("--tls", target)
+        a = start("--tls", target, "--log", home + "/host.log")
         expect(a.stderr.fileno(), b"1/8")
         b = start("--tls", target)
         expect(b.stderr.fileno(), b"2/8")
@@ -175,6 +193,8 @@ with tempfile.TemporaryDirectory() as home:
         os.write(master, data)
         for proc in children:
             expect(proc.stdout.fileno(), data)
+        with open(home + "/host.log", "rb") as log:
+            assert log.read() == b"plain reply" + data
         a.stdin.write(data)
         expect(master, data)
         expect(b.stderr.fileno(), f"{pwd.getpwuid(os.geteuid()).pw_name[:31]}@{socket.gethostname()[:32]} sending".encode())
@@ -236,6 +256,28 @@ with tempfile.TemporaryDirectory() as home:
             console.terminate()
             console.wait(timeout=5)
             expect(a.stderr.fileno(), b"2/8")
+            with open(config, "w") as file:
+                json.dump({"profiles": {"remote": dict(target=target, tls=True, color=False,
+                                                       senderTags=False, reconnect=False)}}, file)
+            for flags, colored, tagged in [([], False, False), (["--tags"], False, True),
+                                            (["--colour", "--no-tags"], True, False)]:
+                proc = subprocess.Popen([sys.argv[1], "--settings", config, "--profile", "remote", *flags],
+                                        stdin=tty, stdout=tty, stderr=tty)
+                children.append(proc)
+                expect(screen, b"3/8")
+                expect(a.stderr.fileno(), b"3/8")
+                time.sleep(0.8)
+                a.stdin.write(b"probe\r")
+                expect(master, b"probe\r")
+                expect(screen, b" sending")
+                os.write(master, b"probe\r\n")
+                line = expect(screen, b"probe")
+                assert (b"\033[30;106m" in line) == colored, line
+                assert (b"[1 " + name in line) == tagged, line
+                proc.terminate()
+                proc.wait(timeout=5)
+                expect(a.stderr.fileno(), b"2/8")
+            print("Profile and CLI output controls passed")
         finally:
             os.close(tty)
             os.close(screen)

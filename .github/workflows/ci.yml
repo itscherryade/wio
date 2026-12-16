@@ -30,7 +30,7 @@ jobs:
       matrix:
         os: [windows-2022, ubuntu-22.04]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: github/codeql-action/init@v4
@@ -55,7 +55,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Analyze, build and test wio
@@ -63,7 +63,7 @@ jobs:
         run: .\build.ps1 -Analyze -Test
       - name: Save MSVC analysis report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wio-msvc-analysis
           path: build/analysis.sarif
@@ -75,7 +75,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build and test the Windows runtime
@@ -96,7 +96,7 @@ jobs:
       - name: Test PowerShell installation and upgrade
         shell: pwsh
         run: pwsh -NoProfile -File tests/install.ps1 build/release/wio.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wio-windows-x64
           path: build/release/
@@ -111,21 +111,26 @@ jobs:
         include:
           - {os: ubuntu-22.04, asset: wio-linux-x86_64, arch: x86_64}
           - {os: ubuntu-24.04-arm, asset: wio-linux-arm64, arch: aarch64}
-          - {os: macos-latest, asset: wio-macos-arm64, arch: arm64}
+          - {os: ubuntu-24.04, asset: wio-macos-arm64, arch: arm64}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Cross-build and inspect the Apple silicon executable
+        if: matrix.asset == 'wio-macos-arm64'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/macos-arm64.sh
       - name: Build and test the serial host and TLS clients
+        if: matrix.asset != 'wio-macos-arm64'
         env:
           ASSET: ${{ matrix.asset }}
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           test "$(uname -m)" = "$ARCH"
-          if [[ "$RUNNER_OS" == macOS ]]; then export MACOSX_DEPLOYMENT_TARGET=15.0; fi
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 4
           python3 tests/posix.py build/wio
@@ -139,7 +144,7 @@ jobs:
           cp build/wio "release/$ASSET"
           cd release
           shasum -a 256 "$ASSET" > "$ASSET.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.asset }}
           path: release/
@@ -157,16 +162,16 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs.*.result) }}
         run: jq -e 'length == 4 and all(. == "success")' <<< "$RESULTS"
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: wio-windows-x64
           path: release
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: wio-linux-*
           path: release
           merge-multiple: true
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: wio-macos-arm64
           path: release
@@ -179,7 +184,7 @@ jobs:
             rm "$file.sha256"
           done
           sha256sum --strict -c SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-release
           path: release/
@@ -194,7 +199,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: verified-release
           path: release

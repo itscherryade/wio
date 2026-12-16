@@ -95,7 +95,7 @@ static unsigned match_echo(const char *text, unsigned n)
 
 static bool display_serial(HANDLE out, const char *data, unsigned n)
 {
-    if (!display_handle) return write_all(out, data, n);
+    if (!display_handle || (!use_color && !sender_tags)) return write_all(out, data, n);
     unsigned offset = 0;
     while (offset < n) {
         unsigned end = offset;
@@ -112,17 +112,17 @@ static bool display_serial(HANDLE out, const char *data, unsigned n)
         }
         // Repaint a plain prompt only. Never replay device escape sequences.
         if (highlight) {
-            display_write(slot_color(echo_slot));
+            if (use_color) display_write(slot_color(echo_slot));
             if (!complex_line && !tagged_slot && prompt_len < (unsigned)columns) {
                 char tag[NAME_SIZE + 16];
                 const char *name = session_names[echo_slot];
                 snprintf(tag, sizeof tag, "\r[%u %s] ", (unsigned)echo_slot, *name ? name : "unknown");
-                display_write(tag);
+                display_write(sender_tags ? tag : "\r");
                 prompt[prompt_len] = 0;
                 display_write(prompt);
                 display_write("\033[K");
                 tagged_slot = echo_slot;
-            } else if (tagged_slot && tagged_slot != echo_slot) {
+            } else if (sender_tags && tagged_slot && tagged_slot != echo_slot) {
                 char tag[NAME_SIZE + 16];
                 snprintf(tag, sizeof tag, " [%u %s] ", (unsigned)echo_slot, session_names[echo_slot]);
                 display_write(tag);
@@ -130,7 +130,7 @@ static bool display_serial(HANDLE out, const char *data, unsigned n)
             }
         }
         bool ok = write_all(out, data + offset, end - offset);
-        if (highlight) display_write("\033[39;49m");
+        if (highlight && use_color) display_write("\033[39;49m");
         if (!ok) return false;
         for (; offset < end; offset++) {
             unsigned char ch = (unsigned char)data[offset];

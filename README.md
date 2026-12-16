@@ -20,7 +20,7 @@ $script = curl.exe -fsSL https://raw.githubusercontent.com/itscherryade/wio/main
 
 ### Linux and macOS
 
-Linux supports x86-64 and ARM64. macOS requires Apple silicon and macOS 15 or later. Run the command in a native ARM64 shell.
+Linux supports x86-64 and ARM64. macOS requires Apple silicon and macOS 15 or later. Run the command in a native ARM64 shell. Releases cross-compile the Apple silicon executable on Linux and verify its architecture and ad hoc signature. Native Mac tests run weekly and on demand.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | bash
@@ -29,6 +29,8 @@ curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | 
 Review [install.sh](install.sh) or [install.ps1](install.ps1) before running remote code. Rerun the script to upgrade or set `WIO_VERSION` to a published tag to pin a version. The [release binaries](https://github.com/itscherryade/wio/releases/latest) are unsigned. The [checksums](https://github.com/itscherryade/wio/releases/latest/download/SHA256SUMS.txt) come from the same release.
 
 ## Bring up a board
+
+Run `wio -h` or `wio --help` for options grouped by task. Use `wio --no-color -h` for plain headings. Redirected help is always plain text.
 
 1. Connect the USB–UART adapter. For a three-wire console, match the board’s I/O voltage, cross TX and RX, and connect ground. Windows asserts DTR and RTS by default. Check the schematic before wiring those lines because they can reset the board or change its boot mode.
 2. Open a new terminal. Run `wio --version` to check the installation, then `wio --list` to find the adapter.
@@ -170,6 +172,14 @@ The status row shows the active writer for two seconds. When the device echoes a
 
 With redirected output, stdout carries device bytes and stderr carries status messages.
 
+Use `wio --profile remote --no-color` to keep sender labels without highlighting. Add `--no-tags` to hide inline labels too. The session count and active writer remain visible. Save `"color": false` or `"senderTags": false` in a profile to change its defaults. The switches `--color` and `--tags` restore them for one session. Both spellings of `--colour` and `--no-colour` work.
+
+### Capture serial output
+
+In v0.3.1, run `wio --profile remote --log boot.log` to append received bytes to a local file. To save that choice, add `"logFile": "boot.log"` inside the profile in `settings.json`. Use `--no-log` to skip capture for one session. Logging defaults to off.
+
+Logs include device echoes and decrypted TLS output, so keep them private. They exclude wio colors, labels and status messages. Use a distinct absolute path per server entry for services. Choose an existing directory and a regular file path without a symlink at the end. On Windows, choose a path on a drive such as `C:/Logs/boot.log`. On Linux and macOS, existing files must be owned by the user and private (mode `0600`).
+
 ## Start with saved settings
 
 Run `wio` without arguments to create [settings.json](examples/settings.json) at `~/.config/wio/settings.json` and open the picker. Existing files are left untouched. On Linux and macOS, automatic creation requires user-owned directories without group or public write access. Edit the file to save your settings. Picker choices apply only to the current session.
@@ -188,12 +198,16 @@ Run `wio` without arguments to create [settings.json](examples/settings.json) at
       "flow": "none",
       "ip": "127.0.0.1",
       "port": 5000,
-      "tls": true
+      "tls": true,
+      "color": true,
+      "senderTags": true
     },
     "remote": {
       "ip": "127.0.0.1",
       "port": 5000,
-      "tls": true
+      "tls": true,
+      "color": true,
+      "senderTags": true
     }
   }
 }
@@ -227,12 +241,16 @@ Multi-port profiles require wio v0.3.0 or later. Check for `--server` in `wio --
     "remote": {
       "ip": "127.0.0.1",
       "port": 5000,
-      "tls": true
+      "tls": true,
+      "color": true,
+      "senderTags": true
     },
     "remote2": {
       "ip": "127.0.0.1",
       "port": 5001,
-      "tls": true
+      "tls": true,
+      "color": true,
+      "senderTags": true
     }
   }
 }

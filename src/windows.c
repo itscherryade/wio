@@ -19,27 +19,7 @@
 static bool write_all(HANDLE h, const char *buf, DWORD n);
 #include "bridge.h"
 #include "settings.h"
-
-static void usage(void)
-{
-    puts("TCP defaults to plaintext. Use -T or --tls on both ends for TLS 1.3.\n"
-         "wio --service --settings FILE --profile NAME (Windows Service Control Manager)\n"
-         "wio [--settings FILE] [--profile NAME | --server]\nwio [options] [COM12 | tcp://host:port] | wio --list\n"
-         "  No target: choose a COM port or TCP connection interactively\n"
-         "  -b --baudrate BPS      115200\n"
-         "  -d --databits 5..8     8\n"
-         "  -s --stopbits 1|2      1\n"
-         "  -p --parity none|odd|even|mark|space\n"
-         "  -f --flow none|hard|soft\n"
-         "  -S --socket inet:PORT | inet6:PORT   share COM on all interfaces\n"
-         "              inet:127.0.0.1:PORT     restrict to local clients\n"
-         "  -n --no-reconnect     exit on disconnect\n"
-         "  -e --local-echo       echo keyboard input\n"
-         "  -l --list             list Windows ports\n"
-         "  -v --version          show version\n"
-         "  -h --help             show help\n"
-         "Ctrl-T then ? for commands, Ctrl-T then q to quit.");
-}
+#include "usage.h"
 
 static int port_number(const char *s)
 {
@@ -402,6 +382,7 @@ static enum result session(HANDLE port, struct channel *remote)
             received = (DWORD)n;
         } else if (!ReadFile(port, data, sizeof data, &received, NULL)) return RETRY;
         if (listener != INVALID_SOCKET && !bridge_io(port, data, (int)received)) return FAILED;
+        if (!log_received(data, received)) return FAILED;
         if (service_mode) {
             if (!received) Sleep(5);
             continue;
@@ -614,8 +595,8 @@ static int run_server(void)
         struct profile *item = server_group + i;
         fprintf(stderr, "%s -> %s\n", item->value[CFG_TARGET], item->value[CFG_LISTEN]);
         char command[4608];
-        snprintf(command, sizeof command, "\"%s\" --worker %d --settings \"%s\" --profile %s",
-                 exe, i, server_settings, name);
+        snprintf(command, sizeof command, "\"%s\" --worker %d --settings \"%s\" --profile %s%s",
+                 exe, i, server_settings, name, log_override ? " --no-log" : "");
         HANDLE child = start_worker(job, exe, command);
         if (!child) goto cleanup;
         workers[started++] = child;
@@ -641,8 +622,8 @@ cleanup:
 
 static int run_app(int argc, char **argv)
 {
-    if (!load_settings(&argc, &argv)) {
-        fputs("Cannot load settings.json or selected profile. Check --settings FILE and --profile NAME.\n", stderr);
+    if (!output_args(&argc, argv) || !load_settings(&argc, &argv)) {
+        fputs("Invalid output options or settings.json profile. Check --settings FILE and --profile NAME.\n", stderr);
         return 2;
     }
     if (server_group) {
@@ -687,7 +668,11 @@ static int run_app(int argc, char **argv)
         }
     }
     atexit(status_end);
-    int status = run(n);
+    int status = 2;
+    if (open_log()) {
+        status = run(n);
+        if (log_path) CloseHandle(log_handle);
+    } else fputs("Cannot open session log\n", stderr);
     if (network && use_tls) free_tls();
     if (network) WSACleanup();
     return status;
@@ -734,7 +719,7 @@ static void WINAPI service_start(DWORD count, LPWSTR *args)
 
 int main(int argc, char **argv)
 {
-    if (argc == 7 && !strcmp(argv[1], "--worker") && !strcmp(argv[3], "--settings") &&
+    if ((argc == 7 || (argc == 8 && !strcmp(argv[7], "--no-log"))) && !strcmp(argv[1], "--worker") && !strcmp(argv[3], "--settings") &&
         !strcmp(argv[5], "--profile")) {
         if (!*argv[2] || strlen(argv[2]) > 2 || strspn(argv[2], "0123456789") != strlen(argv[2])) return 2;
         worker_index = atoi(argv[2]);

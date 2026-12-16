@@ -37,8 +37,8 @@ static char *read_string(void)
     return *start ? start : NULL;
 }
 
-enum field { CFG_TARGET, CFG_LISTEN, CFG_KEY_FILE, CFG_PARITY, CFG_FLOW, CFG_IP, CFG_BAUD, CFG_DATA_BITS, CFG_STOP_BITS,
-             CFG_PORT, CFG_TLS, CFG_ECHO, CFG_RECONNECT, CFG_FIELD_COUNT };
+enum field { CFG_TARGET, CFG_LISTEN, CFG_KEY_FILE, CFG_PARITY, CFG_FLOW, CFG_IP, CFG_LOG_FILE, CFG_BAUD, CFG_DATA_BITS, CFG_STOP_BITS,
+             CFG_PORT, CFG_TLS, CFG_ECHO, CFG_RECONNECT, CFG_COLOR, CFG_TAGS, CFG_FIELD_COUNT };
 struct profile {
     char *name;
     int group_size;
@@ -49,8 +49,8 @@ struct profile {
 
 static bool read_profile(struct profile *item)
 {
-    static const char *const fields[] = {"target", "listen", "keyFile", "parity", "flow", "ip",
-        "baudrate", "databits", "stopbits", "port", "tls", "localEcho", "reconnect"};
+    static const char *const fields[] = {"target", "listen", "keyFile", "parity", "flow", "ip", "logFile",
+        "baudrate", "databits", "stopbits", "port", "tls", "localEcho", "reconnect", "color", "senderTags"};
     if (!take_token('{')) return false;
     do {
         char *key = read_string();
@@ -148,13 +148,110 @@ static bool read_profiles(struct profile *items, int *count)
     return take_token('}');
 }
 
+static const char *log_path;
+static bool log_override;
+static HANDLE log_handle;
+
+static bool open_log(void)
+{
+    if (!log_path) return true;
+#ifdef _WIN32
+    char resolved[MAX_PATH];
+    DWORD length = GetFullPathNameA(log_path, sizeof resolved, resolved, NULL);
+    if (length < 4 || length >= sizeof resolved || resolved[1] != ':' || resolved[2] != '\\' ||
+        strchr(resolved + 2, ':') || resolved[length - 1] == '\\') return false;
+    log_handle = CreateFileA(resolved, FILE_APPEND_DATA | FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
+                            NULL, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (log_handle == INVALID_HANDLE_VALUE) return false;
+    BY_HANDLE_FILE_INFORMATION info;
+    if (GetFileType(log_handle) == FILE_TYPE_DISK && GetFileInformationByHandle(log_handle, &info) &&
+        !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && info.nNumberOfLinks == 1) return true;
+    CloseHandle(log_handle);
+#else
+    // Resolve the directory separately so the final component cannot follow a link.
+    char directory[PATH_MAX], resolved[PATH_MAX];
+    const char *base = strrchr(log_path, '/');
+    size_t length = base ? (size_t)(base - log_path) + 1 : 1;
+    if (length >= sizeof directory) return false;
+    memcpy(directory, base ? log_path : ".", length);
+    directory[length] = 0;
+    base = base ? base + 1 : log_path;
+    if (!*base || !strcmp(base, ".") || !strcmp(base, "..") || strchr(base, '/') ||
+        !realpath(directory, resolved)) return false;
+    int parent = open(resolved, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    if (parent < 0) return false;
+    log_handle = openat(parent, base, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY, 0600);
+    close(parent);
+    if (log_handle < 0) return false;
+    struct stat st;
+    if (!fstat(log_handle, &st) && S_ISREG(st.st_mode) && st.st_uid == geteuid() &&
+        st.st_nlink == 1 && !(st.st_mode & 077) && !flock(log_handle, LOCK_EX | LOCK_NB)) return true;
+    close(log_handle);
+#endif
+    return false;
+}
+
+static bool log_received(const char *data, unsigned n)
+{
+    if (!log_path || !n || write_all(log_handle, data, n)) return true;
+    fputs("Cannot write session log\n", stderr);
+    return false;
+}
+
+static bool color_override, tags_override;
+
+// Remove output switches before deciding between profile and direct connection syntax.
+static bool output_args(int *argc, char **argv)
+{
+    int n = 1, i = 1;
+    while (i < *argc) {
+        char *arg = argv[i++];
+        bool off = !strncmp(arg, "--no-", 5);
+        const char *name = off ? arg + 5 : arg + (strncmp(arg, "--", 2) ? 0 : 2);
+        if (!strncmp(arg, "--", 2) && (!strcmp(name, "color") || !strcmp(name, "colour"))) {
+            color_override = true;
+            use_color = !off;
+        } else if (!strcmp(arg, "--tags") || !strcmp(arg, "--no-tags")) {
+            tags_override = true;
+            sender_tags = !off;
+        } else if (!strcmp(arg, "--no-log")) {
+            log_override = true;
+            log_path = NULL;
+        } else if (!strcmp(arg, "--log") || !strncmp(arg, "--log=", 6)) {
+            if (arg[5] == '=') log_path = arg + 6;
+            else if (i < *argc && argv[i][0] != '-') log_path = argv[i++];
+            else return false;
+            if (!*log_path) return false;
+            log_override = true;
+        } else {
+            argv[n++] = arg;
+            if (!strcmp(arg, "--")) {
+                while (i < *argc) argv[n++] = argv[i++];
+                break;
+            }
+            if ((!strcmp(arg, "--settings") || !strcmp(arg, "--profile") ||
+                 !strcmp(arg, "--socket") || !strcmp(arg, "--baudrate") ||
+                 !strcmp(arg, "--databits") || !strcmp(arg, "--stopbits") ||
+                 !strcmp(arg, "--parity") || !strcmp(arg, "--flow") ||
+                 (strlen(arg) == 2 && arg[0] == '-' && strchr("bdspfS", arg[1]))) &&
+                i < *argc) argv[n++] = argv[i++];
+        }
+    }
+    if (n < *argc) argv[n] = NULL;
+    *argc = n;
+    return true;
+}
+
 static bool apply_profile(struct profile *item, int *argc, char ***argv)
 {
     char **v = item->value;
+    if (!log_override) log_path = v[CFG_LOG_FILE];
+    if (!color_override && v[CFG_COLOR]) use_color = !strcmp(v[CFG_COLOR], "true");
+    if (!tags_override && v[CFG_TAGS]) sender_tags = !strcmp(v[CFG_TAGS], "true");
     int n = 0;
     profile_args[n++] = (*argv)[0];
     profile_args[n++] = v[CFG_TARGET];
-    static char *const flags[] = {NULL, "-S", NULL, "-p", "-f", NULL, "-b", "-d", "-s"};
+    static char *const flags[] = {NULL, "-S", NULL, "-p", "-f", NULL, NULL, "-b", "-d", "-s"};
     for (int i = CFG_LISTEN; i <= CFG_STOP_BITS; i++) {
         if (!flags[i] || !v[i]) continue;
         profile_args[n++] = flags[i];
@@ -198,12 +295,16 @@ static void create_settings(const char *home, const char *path)
         "      \"flow\": \"none\",\n"
         "      \"ip\": \"127.0.0.1\",\n"
         "      \"port\": 5000,\n"
-        "      \"tls\": true\n"
+        "      \"tls\": true,\n"
+        "      \"color\": true,\n"
+        "      \"senderTags\": true\n"
         "    },\n"
         "    \"remote\": {\n"
         "      \"ip\": \"127.0.0.1\",\n"
         "      \"port\": 5000,\n"
-        "      \"tls\": true\n"
+        "      \"tls\": true,\n"
+        "      \"color\": true,\n"
+        "      \"senderTags\": true\n"
         "    }\n"
         "  }\n"
         "}\n";
@@ -346,6 +447,10 @@ static bool load_settings(int *argc, char ***argv)
         if (strlen(resolved) >= sizeof server_settings) return false;
         strcpy(server_settings, resolved);
 #endif
+        if (log_path) {
+            fputs("Set logFile separately for each server entry\n", stderr);
+            return false;
+        }
         server_group = item;
         return true;
     }

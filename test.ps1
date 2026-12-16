@@ -10,6 +10,11 @@ if (!$test.WaitForExit(10000)) {
 }
 if ($test.ExitCode) { throw "Native tests failed. $($diagnostics.Result)" }
 $exe = "$PSScriptRoot\wio.exe"
+$helpText = & $exe -h
+if (Compare-Object $helpText (& $exe --help)) { throw 'Help aliases differ' }
+if (($helpText -join "") -match [char]27 -or
+    !($helpText -match '^  -b, --baudrate BPS +Baud rate') -or
+    !($helpText -match '^      --log FILE +Append')) { throw 'Invalid help layout' }
 $noTarget = [Diagnostics.ProcessStartInfo]::new($exe)
 $noTarget.UseShellExecute = $false
 $noTarget.RedirectStandardInput = $noTarget.RedirectStandardError = $true
