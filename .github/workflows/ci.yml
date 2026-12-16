@@ -111,26 +111,14 @@ jobs:
         include:
           - {os: ubuntu-22.04, asset: wio-linux-x86_64, arch: x86_64}
           - {os: ubuntu-24.04-arm, asset: wio-linux-arm64, arch: aarch64}
-          - asset: wio-macos-arm64
-            arch: arm64
-            os: >-
-              ${{ ((github.event_name == 'workflow_dispatch' && inputs.tag == 'v0.2.1') ||
-                   (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-                    github.head_ref == 'release/apple-silicon' && github.event.pull_request.base.sha == '2e82875aac77d00ae5e5322028e22222d836bc89'))
-                  && 'ubuntu-24.04' || (github.event_name == 'pull_request' && 'macos-15' || 'macos-latest') }}
+          - {os: macos-latest, asset: wio-macos-arm64, arch: arm64}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Cross-build and inspect the Apple silicon executable
-        if: matrix.asset == 'wio-macos-arm64' && runner.os == 'Linux'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/macos-arm64.sh
       - name: Build and test the serial host and TLS clients
-        if: matrix.asset != 'wio-macos-arm64' || runner.os == 'macOS'
         env:
           ASSET: ${{ matrix.asset }}
           ARCH: ${{ matrix.arch }}
@@ -225,8 +213,8 @@ jobs:
           flags=()
           if [[ "$TAG" == *-preview.* ]]; then flags+=(--prerelease); fi
           notice=""
-          if [[ "$TAG" == v0.2.1 ]]; then
-            notice="Apple silicon build cross-compiled for macOS 15+. Native execution remains unverified. Upgrade both endpoints for protocol v2 and enable --tls explicitly. "
+          if [[ "$TAG" == v0.3.0 ]]; then
+            notice="Share multiple UARTs from one server profile with wio --server. Give each device a distinct TCP port. Existing single-port profiles still work. Enable TLS on both endpoints. "
           fi
           gh release create "$TAG" ./* --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "wio $TAG for Windows, Linux and macOS" --generate-notes "${flags[@]}" \

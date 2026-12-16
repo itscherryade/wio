@@ -2,7 +2,7 @@
 
 **wio** is a cross-platform serial terminal based on [tio](https://github.com/tio/tio) for embedded Linux bring-up. Open a Windows COM port or a Linux or macOS TTY to capture U-Boot output, follow kernel startup and reach the serial login prompt.
 
-For remote debugging, wio can share one USB-to-UART or RS-232 adapter over TCP with optional TLS 1.3. Up to eight wio clients can read and write the same console. Any supported platform can host or join a session.
+Share a UART with up to eight clients over TCP with optional TLS 1.3. A [multi-port server](#share-multiple-serial-ports-from-one-server) can expose several adapters, each on its own TCP port.
 
 [Install wio](#install-from-the-shell) · [Open a serial port](#bring-up-a-board) · [Share a UART over TCP](#share-a-lab-uart-over-tcp) · [Command reference](docs/cli.md) · [Troubleshooting](#troubleshooting)
 
@@ -19,8 +19,6 @@ $script = curl.exe -fsSL https://raw.githubusercontent.com/itscherryade/wio/main
 ~~~
 
 ### Linux and macOS
-
-The v0.2.1 Apple silicon build is cross-compiled on Linux. Native macOS testing is pending. The previous v0.2.0 release has no Mac binary. Use matching protocol v2 builds on both ends.
 
 Linux supports x86-64 and ARM64. macOS requires Apple silicon and macOS 15 or later. Run the command in a native ARM64 shell.
 
@@ -205,7 +203,7 @@ Replace `COM3` with your device. Run `wio --profile server`, then `wio --profile
 
 ### Share multiple serial ports from one server
 
-Use a build that lists `--server` in `wio --help`. The v0.2.1 release supports one port per process. For a multi-port build, save this [two-port example](examples/multi-port.json) in `~/.config/wio/settings.json` and replace the device names with yours.
+Multi-port profiles require wio v0.3.0 or later. Check for `--server` in `wio --help`. Save this [two-port example](examples/multi-port.json) in `~/.config/wio/settings.json` and replace the device names with yours.
 
 ```json
 {
