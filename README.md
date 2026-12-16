@@ -172,6 +172,12 @@ With redirected output, stdout carries device bytes and stderr carries status me
 
 Use `wio --profile remote --no-color` to keep sender labels without highlighting. Add `--no-tags` to hide inline labels too. The session count and active writer remain visible. Save `"color": false` or `"senderTags": false` in a profile to change its defaults. The switches `--color` and `--tags` restore them for one session. Both spellings of `--colour` and `--no-colour` work.
 
+### Capture serial output
+
+In v0.3.1, run `wio --profile remote --log boot.log` to append received bytes to a local file. To save that choice, add `"logFile": "boot.log"` inside the profile in `settings.json`. Use `--no-log` to skip capture for one session. Logging defaults to off.
+
+Logs include device echoes and decrypted TLS output, so keep them private. They exclude wio colors, labels and status messages. Use a distinct absolute path per server entry for services. On Linux and macOS, existing files must be owned by the user and private (mode `0600`).
+
 ## Start with saved settings
 
 Run `wio` without arguments to create [settings.json](examples/settings.json) at `~/.config/wio/settings.json` and open the picker. Existing files are left untouched. On Linux and macOS, automatic creation requires user-owned directories without group or public write access. Edit the file to save your settings. Picker choices apply only to the current session.

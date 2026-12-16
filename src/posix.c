@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <sys/stat.h>
@@ -201,6 +202,7 @@ static int session(int fd, struct channel *remote)
         }
         if (n < 0) return 1;
         if (option.socket && !bridge_io(fd, data, n)) return 1;
+        if (!log_received(data, (unsigned)n)) return 2;
         if (n && !display_serial(1, data, (unsigned)n)) return 2;
         if (!p[0].revents) continue;
         n = read(0, data, sizeof data);
@@ -358,7 +360,7 @@ cleanup:
 int main(int argc, char **argv)
 {
     if (!output_args(&argc, argv) || !load_settings(&argc, &argv)) {
-        fputs("Cannot load settings.json or selected profile. Check --settings FILE and --profile NAME.\n", stderr);
+        fputs("Invalid output options or settings.json profile. Check --settings FILE and --profile NAME.\n", stderr);
         return 2;
     }
     if (server_group) {
@@ -406,7 +408,7 @@ static int run_profile(int argc, char **argv)
         case 'l': choose(true, true); return 0;
         case 'v': puts("wio (TLS 1.3, console protocol v2)"); return 0;
         case 'h':
-            puts("Output options  --color | --no-color   --tags | --no-tags\nwio [--settings FILE] [--profile NAME | --server]\nwio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
+            puts("Logging  --log FILE | --no-log\nOutput options  --color | --no-color   --tags | --no-tags\nwio [--settings FILE] [--profile NAME | --server]\nwio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
                  "    [-T --tls] [TCP defaults to plaintext] [-S inet:127.0.0.1:5000] [-n no-reconnect] [-e local-echo] [-l list]");
             return 0;
         default: return 2;
@@ -432,6 +434,7 @@ static int run_profile(int argc, char **argv)
         mbedtls_platform_zeroize(key, sizeof key);
         if (!ok) { fputs("Check WIO_KEY_FILE or ~/.ssh/wio/bridge.key (32 bytes, mode 600)\n", stderr); return 2; }
     }
+    if (!open_log()) { fputs("Cannot open private session log (mode 600)\n", stderr); return 2; }
     signal(SIGPIPE, SIG_IGN);
     struct sigaction action = {0};
     action.sa_handler = interrupt;

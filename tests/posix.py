@@ -76,9 +76,9 @@ with tempfile.TemporaryDirectory() as home:
         print("First launch and settings preservation passed")
         with open(config, "w") as file:
             json.dump({"autoStart": "host", "profiles": {
-                "host": {"target": path, "ip": "127.0.0.1", "port": int(address.split(":")[1]), "baudrate": 115200,
+                "host": {"logFile": home + "/host.log", "target": path, "ip": "127.0.0.1", "port": int(address.split(":")[1]), "baudrate": 115200,
                          "parity": "none", "stopbits": 1, "databits": 8, "flow": "none"},
-                "remote": {"ip": "127.0.0.1", "port": int(address.split(":")[1]), "reconnect": False}}}, file)
+                "remote": {"logFile": home + "/disabled.log", "ip": "127.0.0.1", "port": int(address.split(":")[1]), "reconnect": False}}}, file)
 
         def saved(*args):
             child = subprocess.Popen([sys.argv[1], *args], stdin=subprocess.PIPE,
@@ -133,13 +133,16 @@ with tempfile.TemporaryDirectory() as home:
                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         children.append(plain)
         expect(plain.stderr.fileno(), b"Connected")
-        peer = saved("--settings", config, "--profile", "remote")
+        peer = saved("--no-log", "--settings", config, "--profile", "remote")
         expect(peer.stderr.fileno(), b"1/8")
         assert not os.path.exists(home + "/.ssh/wio/bridge.key")
         peer.stdin.write(bytes(range(256)))
         expect(master, bytes(range(256)))
         os.write(master, b"plain reply")
         expect(peer.stdout.fileno(), b"plain reply")
+        assert not os.path.exists(home + "/disabled.log")
+        with open(home + "/host.log", "rb") as log:
+            assert log.read() == b"plain reply"
         for proc in (peer, plain):
             proc.terminate()
             proc.wait(timeout=5)
@@ -167,7 +170,7 @@ with tempfile.TemporaryDirectory() as home:
         wrong = start(target)
         assert wrong.wait(timeout=10) != 0
         children.remove(wrong)
-        a = start("--tls", target)
+        a = start("--tls", target, "--log", home + "/host.log")
         expect(a.stderr.fileno(), b"1/8")
         b = start("--tls", target)
         expect(b.stderr.fileno(), b"2/8")
@@ -176,6 +179,8 @@ with tempfile.TemporaryDirectory() as home:
         os.write(master, data)
         for proc in children:
             expect(proc.stdout.fileno(), data)
+        with open(home + "/host.log", "rb") as log:
+            assert log.read() == b"plain reply" + data
         a.stdin.write(data)
         expect(master, data)
         expect(b.stderr.fileno(), f"{pwd.getpwuid(os.geteuid()).pw_name[:31]}@{socket.gethostname()[:32]} sending".encode())
