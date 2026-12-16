@@ -19,27 +19,7 @@
 static bool write_all(HANDLE h, const char *buf, DWORD n);
 #include "bridge.h"
 #include "settings.h"
-
-static void usage(void)
-{
-    puts("TCP defaults to plaintext. Use -T or --tls on both ends for TLS 1.3.\n"
-         "wio --service --settings FILE --profile NAME (Windows Service Control Manager)\n"
-         "Logging  --log FILE | --no-log\nOutput options  --color | --no-color   --tags | --no-tags\nwio [--settings FILE] [--profile NAME | --server]\nwio [options] [COM12 | tcp://host:port] | wio --list\n"
-         "  No target: choose a COM port or TCP connection interactively\n"
-         "  -b --baudrate BPS      115200\n"
-         "  -d --databits 5..8     8\n"
-         "  -s --stopbits 1|2      1\n"
-         "  -p --parity none|odd|even|mark|space\n"
-         "  -f --flow none|hard|soft\n"
-         "  -S --socket inet:PORT | inet6:PORT   share COM on all interfaces\n"
-         "              inet:127.0.0.1:PORT     restrict to local clients\n"
-         "  -n --no-reconnect     exit on disconnect\n"
-         "  -e --local-echo       echo keyboard input\n"
-         "  -l --list             list Windows ports\n"
-         "  -v --version          show version\n"
-         "  -h --help             show help\n"
-         "Ctrl-T then ? for commands, Ctrl-T then q to quit.");
-}
+#include "usage.h"
 
 static int port_number(const char *s)
 {

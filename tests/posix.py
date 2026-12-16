@@ -27,6 +27,17 @@ def expect(fd, token):
 with tempfile.TemporaryDirectory() as home:
     os.environ["HOME"] = home
     os.environ.pop("WIO_KEY_FILE", None)
+    help_text = subprocess.check_output([sys.argv[1], "-h"])
+    assert help_text == subprocess.check_output([sys.argv[1], "--help"])
+    assert b"\033" not in help_text and b"\n      --log FILE " in help_text
+    for flags, colored in [([], True), (["--no-color"], False)]:
+        screen, tty = os.openpty()
+        try:
+            subprocess.run([sys.argv[1], *flags, "-h"], stdout=tty, check=True)
+            assert (b"\033[1;36mUsage" in expect(screen, b"Ctrl-T")) == colored
+        finally:
+            os.close(tty)
+            os.close(screen)
     children = []
 
     def start(*args):

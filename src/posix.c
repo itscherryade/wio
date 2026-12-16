@@ -65,6 +65,7 @@ static bool write_all(int fd, const char *buf, unsigned n)
 #include "transport.h"
 #include "bridge.h"
 #include "settings.h"
+#include "usage.h"
 
 static bool load_key(bool host, unsigned char *key)
 {
@@ -407,10 +408,7 @@ static int run_profile(int argc, char **argv)
         case 'e': option.local_echo = true; break;
         case 'l': choose(true, true); return 0;
         case 'v': puts("wio (TLS 1.3, console protocol v2)"); return 0;
-        case 'h':
-            puts("Logging  --log FILE | --no-log\nOutput options  --color | --no-color   --tags | --no-tags\nwio [--settings FILE] [--profile NAME | --server]\nwio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
-                 "    [-T --tls] [TCP defaults to plaintext] [-S inet:127.0.0.1:5000] [-n no-reconnect] [-e local-echo] [-l list]");
-            return 0;
+        case 'h': usage(); return 0;
         default: return 2;
         }
     }

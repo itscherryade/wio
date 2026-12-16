@@ -30,6 +30,8 @@ Review [install.sh](install.sh) or [install.ps1](install.ps1) before running rem
 
 ## Bring up a board
 
+Run `wio -h` or `wio --help` for options grouped by task. Use `wio --no-color -h` for plain headings. Redirected help is always plain text.
+
 1. Connect the USB–UART adapter. For a three-wire console, match the board’s I/O voltage, cross TX and RX, and connect ground. Windows asserts DTR and RTS by default. Check the schematic before wiring those lines because they can reset the board or change its boot mode.
 2. Open a new terminal. Run `wio --version` to check the installation, then `wio --list` to find the adapter.
 3. Open the port before resetting the target. Replace the example name with the device you found.
