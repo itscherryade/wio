@@ -295,4 +295,6 @@ export PATH="$HOME/.local/bin:$PATH"
 
 [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Software metadata](codemeta.json)
 
-Based on [tio](https://github.com/tio/tio/commit/6fb3a64) · [Authors](AUTHORS) · [GPL-2.0-or-later](COPYING)
+## License and credits
+
+wio is a fork of [tio](https://github.com/tio/tio/commit/6fb3a64ba234cc255f9637ba938cf0c01e132e4a) distributed under [GPL-2.0-or-later](COPYING). The [copyright notice](LICENSE) and [credits](AUTHORS) cover wio and upstream tio. Each release includes matching source in `source.zip`.

@@ -1,3 +1,8 @@
+wio modifications, 2026
+Copyright (c) 2026 itscherryade and other wio contributors, each for their
+respective contributions.
+
+Original tio code
 Copyright (c) 2014-2025  Martin Lund <martin.lund@keep-it-simple.com>
 
 This program is free software; you can redistribute it and/or
@@ -11,5 +16,5 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License version 2
-along with tio, in a file named COPYING.  If not, see
+along with wio, in a file named COPYING.  If not, see
 <http://www.gnu.org/licenses/>.
