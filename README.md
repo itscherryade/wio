@@ -20,6 +20,12 @@ $script = curl.exe -fsSL https://raw.githubusercontent.com/itscherryade/wio/main
 
 ### Linux and macOS
 
+**v0.2.0 ships for Windows and Linux only.** On macOS, build from source for protocol v2 or pin the installer to v0.1.0 for protocol v1. Both ends must use the same protocol.
+
+~~~bash
+curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | WIO_VERSION=v0.1.0 bash
+~~~
+
 Linux supports x86-64 and ARM64. macOS requires Apple silicon and macOS 15 or later. Run the command in a native ARM64 shell.
 
 ```bash
