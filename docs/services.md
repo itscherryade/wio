@@ -10,9 +10,12 @@ Test the [example profile](../examples/settings.json) in a terminal first. Set t
 {
   "profiles": {
     "server": {
-      "target": "/dev/ttyUSB0", "baudrate": 115200,
-      "ip": "127.0.0.1", "port": 5000,
-      "tls": true, "keyFile": "/etc/wio/bridge.key"
+      "target": "/dev/ttyUSB0",
+      "baudrate": 115200,
+      "ip": "127.0.0.1",
+      "port": 5000,
+      "tls": true,
+      "keyFile": "/etc/wio/bridge.key"
     }
   }
 }

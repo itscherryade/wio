@@ -182,11 +182,21 @@ Run `wio` without arguments to create [settings.json](examples/settings.json) at
 {
   "profiles": {
     "server": {
-      "target": "COM3", "baudrate": 115200, "databits": 8,
-      "parity": "none", "stopbits": 1, "flow": "none",
-      "ip": "127.0.0.1", "port": 5000, "tls": true
+      "target": "COM3",
+      "baudrate": 115200,
+      "databits": 8,
+      "parity": "none",
+      "stopbits": 1,
+      "flow": "none",
+      "ip": "127.0.0.1",
+      "port": 5000,
+      "tls": true
     },
-    "remote": { "ip": "127.0.0.1", "port": 5000, "tls": true }
+    "remote": {
+      "ip": "127.0.0.1",
+      "port": 5000,
+      "tls": true
+    }
   }
 }
 ```
@@ -201,11 +211,31 @@ Use a build that lists `--server` in `wio --help`. The v0.2.1 release supports o
 {
   "profiles": {
     "server": [
-      { "target": "COM3", "baudrate": 115200, "ip": "127.0.0.1", "port": 5000, "tls": true },
-      { "target": "COM4", "baudrate": 9600, "ip": "127.0.0.1", "port": 5001, "tls": true }
+      {
+        "target": "COM3",
+        "baudrate": 115200,
+        "ip": "127.0.0.1",
+        "port": 5000,
+        "tls": true
+      },
+      {
+        "target": "COM4",
+        "baudrate": 9600,
+        "ip": "127.0.0.1",
+        "port": 5001,
+        "tls": true
+      }
     ],
-    "remote": { "ip": "127.0.0.1", "port": 5000, "tls": true },
-    "remote2": { "ip": "127.0.0.1", "port": 5001, "tls": true }
+    "remote": {
+      "ip": "127.0.0.1",
+      "port": 5000,
+      "tls": true
+    },
+    "remote2": {
+      "ip": "127.0.0.1",
+      "port": 5001,
+      "tls": true
+    }
   }
 }
 ```

@@ -1,10 +1,30 @@
 {
   "profiles": {
     "server": [
-      { "target": "COM3", "baudrate": 115200, "ip": "127.0.0.1", "port": 5000, "tls": true },
-      { "target": "COM4", "baudrate": 9600, "ip": "127.0.0.1", "port": 5001, "tls": true }
+      {
+        "target": "COM3",
+        "baudrate": 115200,
+        "ip": "127.0.0.1",
+        "port": 5000,
+        "tls": true
+      },
+      {
+        "target": "COM4",
+        "baudrate": 9600,
+        "ip": "127.0.0.1",
+        "port": 5001,
+        "tls": true
+      }
     ],
-    "remote": { "ip": "127.0.0.1", "port": 5000, "tls": true },
-    "remote2": { "ip": "127.0.0.1", "port": 5001, "tls": true }
+    "remote": {
+      "ip": "127.0.0.1",
+      "port": 5000,
+      "tls": true
+    },
+    "remote2": {
+      "ip": "127.0.0.1",
+      "port": 5001,
+      "tls": true
+    }
   }
 }

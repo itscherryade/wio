@@ -60,7 +60,9 @@ with tempfile.TemporaryDirectory() as home:
         first_run()
         assert os.stat(config).st_mode & 0o777 == 0o600
         with open(config) as file:
-            starter = json.load(file)
+            text = file.read()
+            starter = json.loads(text)
+            assert text == json.dumps(starter, indent=2) + "\n"
         assert "autoStart" not in starter
         assert set(starter["profiles"]) == {"server", "remote"}
         assert starter["profiles"]["server"]["target"].startswith("/dev/")
