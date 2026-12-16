@@ -59,51 +59,9 @@ Run `wio` without a target. On Windows, use **↑/↓** and **Enter** to open a 
 
 The same flags work across platforms. Baud rates depend on the adapter and driver. See the [command reference](docs/cli.md#serial-settings) for framing and flow control.
 
-### Trace the U-Boot to Linux handoff
-
-If U-Boot is readable but output stops at `Starting kernel ...`, check which UART Linux selects before assuming the kernel hung.
-
-1. Interrupt autoboot at the U-Boot prompt and inspect the environment with `printenv baudrate stdout stderr bootargs`. A boot script may construct the final command line later.
-2. Check the kernel’s [serial console configuration](https://docs.kernel.org/admin-guide/serial-console.html). For example, `console=ttyS0,115200n8` selects the target’s `ttyS0` at 115200 8N1. The Windows adapter can still be `COM3`. Verify the target UART name and built-in console driver for your SoC.
-3. If the board is reachable over SSH, compare the running kernel’s command line with its registered consoles.
-
-```sh
-cat /proc/cmdline
-cat /proc/consoles
-```
-
-If kernel messages reach the UART but no login prompt appears, check the userspace getty. On a systemd target using `ttyS0`, run `systemctl status serial-getty@ttyS0.service`.
-
-## Start with saved settings
-
-Run `wio` without arguments to create [settings.json](examples/settings.json) at `~/.config/wio/settings.json` and open the picker. Existing files are left untouched. On Linux and macOS, automatic creation requires user-owned directories without group or public write access. Edit the file to save your settings. Picker choices apply only to the current session.
-
-`server` opens a serial device and listens for connections. `remote` connects to that listener. These are editable profile names. The example uses Windows and loopback.
-
-```json
-{
-  "profiles": {
-    "server": {
-      "target": "COM3", "baudrate": 115200, "databits": 8,
-      "parity": "none", "stopbits": 1, "flow": "none",
-      "ip": "127.0.0.1", "port": 5000, "tls": true
-    },
-    "remote": { "ip": "127.0.0.1", "port": 5000, "tls": true }
-  }
-}
-```
-
-Replace `COM3` with your device. Run `wio --profile server`, then `wio --profile remote` in another terminal. To start the server automatically, add `"autoStart": "server",` just before `"profiles"`. Add more named profiles for other ports and run one process per profile. Use both ip and port for networking. With a serial target, ip selects the local address to bind. Without a target, ip selects the bridge to connect to. Use an IPv4 or unbracketed IPv6 address and an integer port from 1 to 65535. Omit both fields for local serial access. Optional fields include `reconnect` (default true), `localEcho` (default false), and `keyFile` (absolute path with `tls` enabled). Use forward slashes or escaped backslashes for Windows paths. For example, add `"keyFile": "C:/Users/sam/.ssh/wio/bridge.key"` for an existing shared key. Omit the field to use the default under `~/.ssh/wio/`. Keep key material outside the JSON file. The TLS transport uses a binary shared key, not an X.509 certificate.
-
-Use `wio --settings FILE --profile NAME` to select another file. Explicit device and TCP commands bypass saved settings. Files support up to 32 profiles and 64 KiB. Use literal text with escaped quotes, slashes or backslashes. The v0.1.0 binaries predate profiles and protocol v2. Build from source until the next release.
-
-### Run a bridge at boot
-
-Follow [Run a serial bridge at boot](docs/services.md) for Windows Services, systemd and macOS launchd. For Windows, run the curl script with `-ServiceProfile server` from elevated PowerShell 7.3 or later after configuring the server profile. Each service selects one named profile from a machine-wide settings file. It can run before login and reconnect when the adapter returns.
-
 ## Session controls
 
-Hold Shift and type MAV to send uppercase MAV. Arrow keys and other shortcuts send the byte sequences produced by your terminal. Ctrl-C goes to the target. In Windows Terminal, select text and use Ctrl-Shift-C to copy or Ctrl-Shift-V to paste. On macOS use Command-C and Command-V. Pasted newlines can execute shell commands immediately. Use redirected input for binary data containing Ctrl-T.
+Ctrl-C goes to the target. In Windows Terminal, select text and use Ctrl-Shift-C to copy or Ctrl-Shift-V to paste. On macOS use Command-C and Command-V. Pasted newlines can execute shell commands immediately. Use redirected input for binary data containing Ctrl-T.
 
 Press **Ctrl-T**, then the command key. Only the host controls the physical serial port.
 
@@ -180,7 +138,7 @@ For a 1.5 Mbaud UART, add `-b 1500000` on the host. Keep the host running.
 
 ### Join from another workstation
 
-For a trusted isolated network, omit `--tls` on the host and run `wio tcp://192.168.1.100:5000` on the client. The encrypted examples below use the shared key.
+Ask the host operator for the server address, port and TLS key. Replace `192.168.1.100:5000` below with their endpoint. You do not need a local serial adapter.
 
 When using `--tls`, the host generates a 32-byte key at `%USERPROFILE%\.ssh\wio\bridge.key` on Windows or `~/.ssh/wio/bridge.key` on Linux and macOS. Transfer that file privately to the client as `lab.key` in the user’s home directory. Keep the file binary and restrict access to its owner.
 
@@ -210,7 +168,34 @@ Interactive sessions reserve the last terminal row for status. Console output sc
  TCP 3/8  |  TLS 1.3  |  lee@lab sending  |  sam@desk  |  Ctrl-T ?
 ```
 
-The status row highlights another writer for two seconds. On the host and clients, matching device echoes of client input keep their color after the alert clears. The tag [3 sam@lab] identifies the sending slot and its reported username and hostname. Tags appear only in interactive displays. Each of the eight client slots uses a different full-row background for plain console lines. Complex prompts and cursor controls can limit the fill. Colors follow the slot and may change on reconnect. Matching is best effort within 1.5 seconds. Delayed, edited or interleaved echoes may miss the highlight. It does not lock input. Names are self-reported labels, not proof of identity. Press **Ctrl-T** then **u** to list sessions. The alert contains no keystrokes, but the target may echo input to everyone. With redirected output, status goes to stderr and stdout carries device data.
+The status row shows the active writer for two seconds. When the device echoes a command, wio tags the row with the client slot and reported name, such as `[3 sam@lab]`. Colors follow the slot. Delayed or mixed echoes may miss the tag. Names are self-reported. All clients can type at once.
+
+With redirected output, stdout carries device bytes and stderr carries status messages.
+
+## Start with saved settings
+
+Run `wio` without arguments to create [settings.json](examples/settings.json) at `~/.config/wio/settings.json` and open the picker. Existing files are left untouched. On Linux and macOS, automatic creation requires user-owned directories without group or public write access. Edit the file to save your settings. Picker choices apply only to the current session.
+
+`server` opens a serial device and listens for connections. `remote` connects to that listener. These are editable profile names. The example uses Windows and loopback.
+
+```json
+{
+  "profiles": {
+    "server": {
+      "target": "COM3", "baudrate": 115200, "databits": 8,
+      "parity": "none", "stopbits": 1, "flow": "none",
+      "ip": "127.0.0.1", "port": 5000, "tls": true
+    },
+    "remote": { "ip": "127.0.0.1", "port": 5000, "tls": true }
+  }
+}
+```
+
+Replace `COM3` with your device. Run `wio --profile server`, then `wio --profile remote` in another terminal. To start the server automatically, add `"autoStart": "server",` just before `"profiles"`. Add more named profiles for other ports and run one process per profile. For a local serial session, omit `ip` and `port`. See [saved profiles](docs/cli.md#saved-profiles) for key paths, reconnect options and file limits.
+
+### Run a bridge at boot
+
+Follow [Run a serial bridge at boot](docs/services.md) for Windows Services, systemd and macOS launchd. For Windows, run the curl script with `-ServiceProfile server` from elevated PowerShell 7.3 or later after configuring the server profile. Each service selects one named profile from a machine-wide settings file. It can run before login and reconnect when the adapter returns.
 
 ## Troubleshooting
 
@@ -224,6 +209,8 @@ The status row highlights another writer for two seconds. On the host and client
 | Corruption begins at a boot stage boundary | Compare the bootloader and kernel baud rates. Reconnect with the speed used by the next stage. |
 | RX works but commands never reach the target | Check the adapter TX path and whether RTS/CTS was enabled on a three-wire link. |
 
+If Linux goes silent after U-Boot, [trace the console handoff](docs/bring-up.md).
+
 ## Build from source
 
 For Windows, follow the [Visual Studio build instructions](CONTRIBUTING.md#build-from-source). On Linux and macOS, run these commands from a checkout with CMake 3.22+, a C compiler and Python 3. The build fetches a checksum-pinned Mbed TLS archive.
@@ -236,8 +223,6 @@ export PATH="$HOME/.local/bin:$PATH"
 ```
 
 ---
-
-For profile filters and log file requirements in the retained Meson build, see the [upstream commands and configuration notes](CONTRIBUTING.md#upstream-compatibility).
 
 [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Software metadata](codemeta.json)
 
