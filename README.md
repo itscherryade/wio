@@ -191,11 +191,34 @@ Run `wio` without arguments to create [settings.json](examples/settings.json) at
 }
 ```
 
-Replace `COM3` with your device. Run `wio --profile server`, then `wio --profile remote` in another terminal. To start the server automatically, add `"autoStart": "server",` just before `"profiles"`. Add more named profiles for other ports and run one process per profile. For a local serial session, omit `ip` and `port`. See [saved profiles](docs/cli.md#saved-profiles) for key paths, reconnect options and file limits.
+Replace `COM3` with your device. Run `wio --profile server`, then `wio --profile remote` in another terminal. To start the server automatically, add `"autoStart": "server",` just before `"profiles"`. For a local serial session, omit `ip` and `port`. See [saved profiles](docs/cli.md#saved-profiles) for key paths, reconnect options and file limits.
+
+### Share multiple serial ports from one server
+
+Use a build that lists `--server` in `wio --help`. The v0.2.1 release supports one port per process. For a multi-port build, save this [two-port example](examples/multi-port.json) in `~/.config/wio/settings.json` and replace the device names with yours.
+
+```json
+{
+  "profiles": {
+    "server": [
+      { "target": "COM3", "baudrate": 115200, "ip": "127.0.0.1", "port": 5000, "tls": true },
+      { "target": "COM4", "baudrate": 9600, "ip": "127.0.0.1", "port": 5001, "tls": true }
+    ],
+    "remote": { "ip": "127.0.0.1", "port": 5000, "tls": true },
+    "remote2": { "ip": "127.0.0.1", "port": 5001, "tls": true }
+  }
+}
+```
+
+1. Start `wio --server` on the computer with both adapters. Leave that terminal open.
+2. In another terminal, run `wio --profile remote` for COM3. Use `wio --profile remote2` for COM4.
+3. Press **Ctrl-T**, then **q** to leave one client. Press **Ctrl-C** in the server terminal to stop both bridges.
+
+Each TCP port carries one independent UART and supports up to eight clients. The example uses TLS on loopback. For LAN access, use the server's LAN address in both sets of profiles and [share the key privately](#join-from-another-workstation).
 
 ### Run a bridge at boot
 
-Follow [Run a serial bridge at boot](docs/services.md) for Windows Services, systemd and macOS launchd. For Windows, run the curl script with `-ServiceProfile server` from elevated PowerShell 7.3 or later after configuring the server profile. Each service selects one named profile from a machine-wide settings file. It can run before login and reconnect when the adapter returns.
+Follow [Run a serial bridge at boot](docs/services.md) for Windows Services, systemd and macOS launchd. For Windows, run the curl script with `-ServiceProfile server` from elevated PowerShell 7.3 or later after configuring the server profile. Each service selects one named profile, which can contain several bridges. It can run before login and reconnect when the adapter returns.
 
 ## Troubleshooting
 

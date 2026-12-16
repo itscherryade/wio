@@ -35,7 +35,36 @@ $profiles = Join-Path $PSScriptRoot 'build/test-profiles.json'
 if (!$LASTEXITCODE) { throw 'Invalid profile accepted' }
 & $exe --settings $profiles --profile missing
 if ($LASTEXITCODE -ne 2) { throw 'Missing profile accepted' }
-Write-Host 'CLI tests passed'
+$ports = @(
+    @{target='COM60001';ip='127.0.0.1';port=57001},
+    @{target='COM60002';ip='127.0.0.1';port=57002}
+)
+function Write-TestBridgeSettings {
+    @{autoStart='server';profiles=@{server=$ports}} | ConvertTo-Json -Depth 5 | Set-Content $profiles -Encoding ascii
+}
+Write-TestBridgeSettings
+$group = [Diagnostics.Process]::Start($exe, "--settings `"$profiles`" --server")
+try {
+    if ($group.WaitForExit(1000)) { throw "Server exited early with $($group.ExitCode)" }
+    $workers = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($group.Id) AND Name='wio.exe'")
+    if ($workers.Count -ne 2) { throw 'Expected one worker per COM port' }
+} finally {
+    if (!$group.HasExited) { $group.Kill(); $group.WaitForExit() }
+}
+foreach ($worker in $workers) {
+    $child = Get-Process -Id $worker.ProcessId -ErrorAction SilentlyContinue
+    if ($child -and !$child.WaitForExit(3000)) { throw 'Orphaned server worker' }
+}
+$ports[1].port = 57001
+Write-TestBridgeSettings
+& $exe --settings $profiles
+if ($LASTEXITCODE -ne 2) { throw 'Duplicate TCP port accepted' }
+$ports[1].port = 57002
+$ports[1].target = 'com60001'
+Write-TestBridgeSettings
+& $exe --settings $profiles --profile server
+if ($LASTEXITCODE -ne 2) { throw 'Duplicate COM port accepted' }
+Write-Host 'Multi-port startup, cleanup and CLI tests passed'
 
 # Misconfigured clients must fail closed before attempting a connection.
 $previous = $env:WIO_KEY_FILE

@@ -41,6 +41,7 @@ enum field { CFG_TARGET, CFG_LISTEN, CFG_KEY_FILE, CFG_PARITY, CFG_FLOW, CFG_IP,
              CFG_PORT, CFG_TLS, CFG_ECHO, CFG_RECONNECT, CFG_FIELD_COUNT };
 struct profile {
     char *name;
+    int group_size;
     char *value[CFG_FIELD_COUNT];
     char numbers[4][11];
     char endpoint_text[80];
@@ -98,6 +99,12 @@ static bool read_profile(struct profile *item)
     return true;
 }
 
+static struct profile *server_group;
+#ifdef _WIN32
+static char server_settings[4096];
+static int worker_index = -1;
+#endif
+
 static bool read_profiles(struct profile *items, int *count)
 {
     if (!take_token('{')) return false;
@@ -108,8 +115,35 @@ static bool read_profiles(struct profile *items, int *count)
         if (!item->name || !take_token(':')) return false;
         for (int i = 0; i < *count; i++)
             if (!strcmp(items[i].name, item->name)) return false;
-        if (!read_profile(item)) return false;
-        (*count)++;
+        bool group = take_token('[');
+        int first = *count;
+        do {
+            if (*count >= 32) return false;
+            struct profile *entry = &items[*count];
+            entry->name = item->name;
+            if (!read_profile(entry)) return false;
+            if (group) {
+                char **v = entry->value;
+                if (!v[CFG_LISTEN] || !v[CFG_PORT]) return false;
+#ifndef _WIN32
+                if (strncmp(v[CFG_TARGET], "/dev/", 5)) return false;
+#endif
+                for (int j = first; j < *count; j++) {
+                    char **old = items[j].value;
+                    if (!strcmp(old[CFG_PORT], v[CFG_PORT])) return false;
+#ifdef _WIN32
+                    if (!_stricmp(old[CFG_TARGET], v[CFG_TARGET])) return false;
+#else
+                    if (!strcmp(old[CFG_TARGET], v[CFG_TARGET])) return false;
+#endif
+                }
+            }
+            (*count)++;
+        } while (group && take_token(','));
+        if (group) {
+            if (!take_token(']')) return false;
+            item->group_size = *count - first;
+        }
     } while (take_token(','));
     return take_token('}');
 }
@@ -225,13 +259,20 @@ static bool load_settings(int *argc, char ***argv)
 {
     const char *path = NULL, *selected = NULL;
     char default_path[4096];
-    if (*argc > 1 && strcmp((*argv)[1], "--settings") && strcmp((*argv)[1], "--profile"))
+    if (*argc > 1 && strcmp((*argv)[1], "--settings") && strcmp((*argv)[1], "--profile") &&
+        strcmp((*argv)[1], "--server"))
         return true;
-    for (int i = 1; i < *argc; i += 2) {
+    for (int i = 1; i < *argc;) {
+        if (!strcmp((*argv)[i], "--server") && !selected) {
+            selected = "server";
+            i++;
+            continue;
+        }
         if (i + 1 >= *argc) return false;
         if (!strcmp((*argv)[i], "--settings") && !path) path = (*argv)[i+1];
         else if (!strcmp((*argv)[i], "--profile") && !selected) selected = (*argv)[i+1];
         else return false;
+        i += 2;
     }
     if (!path) {
 #ifdef _WIN32
@@ -283,7 +324,20 @@ static bool load_settings(int *argc, char ***argv)
     if (*cursor || !count) return false;
     if (!selected) selected = startup;
     if (!selected) return *argc == 1;
-    for (int i = 0; i < count; i++)
-        if (items[i].name && !strcmp(selected, items[i].name)) return apply_profile(&items[i], argc, argv);
+    for (int i = 0; i < count; i++) {
+        struct profile *item = &items[i];
+        if (!item->name || strcmp(selected, item->name)) continue;
+#ifdef _WIN32
+        if (worker_index >= 0)
+            return worker_index < item->group_size && apply_profile(item + worker_index, argc, argv);
+#endif
+        if (!item->group_size) return apply_profile(item, argc, argv);
+#ifdef _WIN32
+        if (strlen(resolved) >= sizeof server_settings) return false;
+        strcpy(server_settings, resolved);
+#endif
+        server_group = item;
+        return true;
+    }
     return false;
 }

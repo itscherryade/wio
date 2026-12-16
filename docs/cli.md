@@ -64,4 +64,12 @@ Use both ip and port for networking. With a serial target, ip selects the local 
 
 Optional fields include `reconnect` (default true), `localEcho` (default false), and `keyFile` (absolute path with `tls` enabled). Use forward slashes or escaped backslashes for Windows paths. For example, add `"keyFile": "C:/Users/sam/.ssh/wio/bridge.key"` for an existing shared key. Omit the field to use the default under `~/.ssh/wio/`. Keep key material outside the JSON file. The TLS transport uses a binary shared key, not an X.509 certificate.
 
-Use `wio --settings FILE --profile NAME` to select another file. Explicit device and TCP commands bypass saved settings. Files support up to 32 profiles and 64 KiB. Use literal text with escaped quotes, slashes or backslashes.
+Use `wio --settings FILE --profile NAME` to select another file. Explicit device and TCP commands bypass saved settings. Files support up to 32 entries and 64 KiB. Each array element counts as one entry. Use literal text with escaped quotes, slashes or backslashes.
+
+### Multiple serial ports
+
+`wio --server` selects `--profile server`. Use `wio --settings FILE --server` with an alternate file. To run the group automatically, set `"autoStart": "server"` alongside `profiles`. Existing single-object profiles keep their interactive behavior.
+
+An array starts one background worker per entry. Each requires a serial target, IP address and numeric port. Use distinct devices and TCP ports. On Windows, group names accept up to 40 letters, digits, underscores or hyphens. Each entry can set its own baud rate, framing, flow control, reconnect policy and TLS key. Use different keys to restrict clients to particular devices.
+
+The supervisor does not accept serial input. Connect as a client to interact with a board. If a worker exits, the group stops. With automatic reconnect enabled, a missing adapter can reconnect while the other ports keep running.
