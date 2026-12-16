@@ -17,16 +17,26 @@ param([ValidatePattern('^[a-zA-Z0-9_-]{1,40}$')][string]$ServiceProfile)
         }
         $profilePath = Join-Path $HOME '.config\wio\settings.json'
         $settings = Get-Content -LiteralPath $profilePath -Raw | ConvertFrom-Json -AsHashtable
-        $board = $settings.profiles[$ServiceProfile]
-        if (!$board -or $board.target -notmatch '^COM[1-9][0-9]*$' -or
-            !$board.ip -or ![Net.IPAddress]::TryParse($board.ip, [ref]$null) -or
-            $board.port -isnot [long] -or $board.port -lt 1 -or $board.port -gt 65535) {
-            throw 'Select a serial bridge profile with target, ip and numeric port.'
-        }
-        if ($board.tls) {
-            $keyPath = if ($board.keyFile) { $board.keyFile } else { Join-Path $HOME '.ssh\wio\bridge.key' }
-            if ($keyPath -notmatch '^[a-zA-Z]:[\\/]' -or (Get-Item -LiteralPath $keyPath).Length -ne 32) {
-                throw 'Provide a 32-byte TLS key on a local drive.'
+        $profile = $settings.profiles[$ServiceProfile]
+        $bridges = @($profile)
+        if (!$bridges.Count -or $bridges.Count -gt 32) { throw 'Select one to 32 serial ports.' }
+        $keys = @{}
+        $devices = @{}
+        $ports = @{}
+        foreach ($board in $bridges) {
+            if (!$board -or $board.target -notmatch '^COM[1-9][0-9]*$' -or
+                !$board.ip -or ![Net.IPAddress]::TryParse($board.ip, [ref]$null) -or
+                $board.port -isnot [long] -or $board.port -lt 1 -or $board.port -gt 65535) {
+                throw 'Each bridge needs a COM target, IP address and numeric port.'
+            }
+            if ($devices[$board.target] -or $ports[$board.port]) { throw 'Duplicate COM or TCP port.' }
+            $devices[$board.target] = $ports[$board.port] = $true
+            if ($board.tls) {
+                $keyPath = if ($board.keyFile) { $board.keyFile } else { Join-Path $HOME '.ssh\wio\bridge.key' }
+                if ($keyPath -notmatch '^[a-zA-Z]:[\\/]' -or (Get-Item -LiteralPath $keyPath).Length -ne 32) {
+                    throw 'Provide a 32-byte TLS key on a local drive.'
+                }
+                $keys[$board.target] = $keyPath
             }
         }
         $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -59,11 +69,16 @@ param([ValidatePattern('^[a-zA-Z0-9_-]{1,40}$')][string]$ServiceProfile)
                 throw 'This release does not support Windows services.'
             }
             $config = Join-Path $bin 'settings.json'
-            if ($board.tls) {
-                $board.keyFile = Join-Path $bin 'bridge.key'
-                Copy-Item -LiteralPath $keyPath -Destination $board.keyFile
+            if ($profile -is [array] -and !(& $temp --help | Select-String -SimpleMatch '--server')) {
+                throw 'This release does not support multiple serial ports per service.'
             }
-            @{profiles=@{$ServiceProfile=$board}} | ConvertTo-Json -Depth 5 |
+            foreach ($board in $bridges) {
+                if (!$board.tls) { continue }
+                $keyName = if ($profile -is [array]) { "bridge-$($board.target).key" } else { 'bridge.key' }
+                $board.keyFile = Join-Path $bin $keyName
+                Copy-Item -LiteralPath $keys[$board.target] -Destination $board.keyFile
+            }
+            @{profiles=@{$ServiceProfile=$profile}} | ConvertTo-Json -Depth 5 |
                 Set-Content -LiteralPath $config -Encoding utf8NoBOM
             [IO.File]::Move($temp, $target)
             $command = '"{0}" --service --settings "{1}" --profile {2}' -f $target,$config,$ServiceProfile

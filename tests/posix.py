@@ -60,7 +60,9 @@ with tempfile.TemporaryDirectory() as home:
         first_run()
         assert os.stat(config).st_mode & 0o777 == 0o600
         with open(config) as file:
-            starter = json.load(file)
+            text = file.read()
+            starter = json.loads(text)
+            assert text == json.dumps(starter, indent=2) + "\n"
         assert "autoStart" not in starter
         assert set(starter["profiles"]) == {"server", "remote"}
         assert starter["profiles"]["server"]["target"].startswith("/dev/")
@@ -82,6 +84,49 @@ with tempfile.TemporaryDirectory() as home:
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
             children.append(child)
             return child
+
+        # Two devices served by one supervisor, with a separate TLS session on each.
+        second, second_slave = os.openpty()
+        try:
+            with socket.socket() as one, socket.socket() as two:
+                bridges = []
+                for sock, tty, baud in [(one, slave, 115200), (two, second_slave, 9600)]:
+                    sock.bind(("127.0.0.1", 0))
+                    bridges.append(dict(target=os.ttyname(tty), baudrate=baud, tls=True,
+                                        ip="127.0.0.1", port=sock.getsockname()[1]))
+            group_file = home + "/ports.json"
+            def group(entries):
+                with open(group_file, "w") as file:
+                    json.dump({"profiles": {"server": entries}}, file)
+                return saved("--server", "--settings", group_file)
+
+            for invalid in ([], [bridges[0], dict(bridges[1], port=bridges[0]["port"])],
+                            [bridges[0], dict(bridges[1], target=path)], [{"target": path}]):
+                assert group(invalid).wait(timeout=3) == 2
+            supervisor = group(bridges)
+            expect(supervisor.stderr.fileno(), b"Connected")
+            clients = []
+            for entry in bridges:
+                child = saved("--tls", "tcp://127.0.0.1:%d" % entry["port"])
+                clients.append(child)
+                expect(child.stderr.fileno(), b"1/8")
+            for i, device in enumerate((master, second)):
+                clients[i].stdin.write(b"MAV")
+                expect(device, b"MAV")
+                assert not select.select([(second, master)[i]], [], [], 0.1)[0]
+                os.write(device, b"reply")
+                expect(clients[i].stdout.fileno(), b"reply")
+                assert not select.select([clients[1-i].stdout], [], [], 0.1)[0]
+            supervisor.terminate()
+            assert supervisor.wait(timeout=5) == 0
+            for child in clients:
+                child.terminate()
+                child.wait(timeout=4)
+            os.unlink(home + "/.ssh/wio/bridge.key")
+            print("Two independent TLS ports and coordinated shutdown passed")
+        finally:
+            os.close(second)
+            os.close(second_slave)
 
         plain = subprocess.Popen([sys.argv[1]], stdin=subprocess.DEVNULL,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)

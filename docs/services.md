@@ -1,6 +1,6 @@
 # Run a serial bridge at boot
 
-Use a system service for each physical UART. These instructions require a build with profile support. The v0.1.0 release predates services.
+Run one service per named profile. For multiple UARTs under one service, use the [server array](../examples/multi-port.json) with a build that supports `--server`. The same startup commands apply. Use a distinct serial device and TCP port for each entry. Each worker opens its own bridge. If one worker exits, the supervisor stops the others and reports failure. Use separate services when independent failure handling is required.
 
 ## Prepare a bridge
 
@@ -10,9 +10,12 @@ Test the [example profile](../examples/settings.json) in a terminal first. Set t
 {
   "profiles": {
     "server": {
-      "target": "/dev/ttyUSB0", "baudrate": 115200,
-      "ip": "127.0.0.1", "port": 5000,
-      "tls": true, "keyFile": "/etc/wio/bridge.key"
+      "target": "/dev/ttyUSB0",
+      "baudrate": 115200,
+      "ip": "127.0.0.1",
+      "port": 5000,
+      "tls": true,
+      "keyFile": "/etc/wio/bridge.key"
     }
   }
 }
@@ -67,4 +70,4 @@ To remove it, run `sudo launchctl bootout system/io.wio.server` and remove the i
 
 ## Verify the bridge
 
-On a client with the matching default key, run `wio --tls tcp://127.0.0.1:5000` on the same machine or substitute the configured LAN address. Check the session count and server output. Restart the service after changing settings. Use a unique profile, service name, serial device and listening endpoint for each additional bridge.
+On a client with the matching default key, run `wio --tls tcp://127.0.0.1:5000` on the same machine or substitute the configured LAN address. Check the session count and server output. Restart the service after changing settings. For a group, repeat the connection test for every configured TCP port.

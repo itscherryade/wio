@@ -24,7 +24,7 @@ static void usage(void)
 {
     puts("TCP defaults to plaintext. Use -T or --tls on both ends for TLS 1.3.\n"
          "wio --service --settings FILE --profile NAME (Windows Service Control Manager)\n"
-         "wio [--settings FILE] [--profile NAME]\nwio [options] [COM12 | tcp://host:port] | wio --list\n"
+         "wio [--settings FILE] [--profile NAME | --server]\nwio [options] [COM12 | tcp://host:port] | wio --list\n"
          "  No target: choose a COM port or TCP connection interactively\n"
          "  -b --baudrate BPS      115200\n"
          "  -d --databits 5..8     8\n"
@@ -571,11 +571,93 @@ static int run(int n)
     }
 }
 
+static HANDLE start_worker(HANDLE job, const char *exe, char *command)
+{
+    STARTUPINFOA si = {0};
+    PROCESS_INFORMATION process = {0};
+    si.cb = sizeof si;
+    if (!CreateProcessA(exe, command, NULL, NULL, FALSE, CREATE_SUSPENDED | CREATE_NO_WINDOW,
+                        NULL, NULL, &si, &process)) return NULL;
+    bool ok = AssignProcessToJobObject(job, process.hProcess) && ResumeThread(process.hThread) != (DWORD)-1;
+    CloseHandle(process.hThread);
+    if (ok) return process.hProcess;
+    TerminateProcess(process.hProcess, 1);
+    CloseHandle(process.hProcess);
+    return NULL;
+}
+
+static int run_server(void)
+{
+    char exe[MAX_PATH];
+    DWORD len = GetModuleFileNameA(NULL, exe, sizeof exe);
+    const char *name = server_group->name;
+    if (!len || len >= sizeof exe || !name || strchr(server_settings, '"') ||
+        strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != strlen(name) ||
+        strlen(name) > 40) return 2;
+    HANDLE job = CreateJobObjectA(NULL, NULL);
+    if (!job) return 1;
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {0};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    HANDLE workers[32] = {0};
+    DWORD started = 0;
+    int result = 1;
+    if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof limits))
+        goto cleanup;
+    for (int i = 0; i < server_group->group_size; i++) {
+        struct profile *item = server_group + i;
+        int port = port_number(item->value[CFG_TARGET]);
+        if (!port) { result = 2; goto cleanup; }
+        for (int j = 0; j < i; j++)
+            if (port_number(server_group[j].value[CFG_TARGET]) == port) { result = 2; goto cleanup; }
+    }
+    for (int i = 0; i < server_group->group_size; i++) {
+        struct profile *item = server_group + i;
+        fprintf(stderr, "%s -> %s\n", item->value[CFG_TARGET], item->value[CFG_LISTEN]);
+        char command[4608];
+        snprintf(command, sizeof command, "\"%s\" --worker %d --settings \"%s\" --profile %s",
+                 exe, i, server_settings, name);
+        HANDLE child = start_worker(job, exe, command);
+        if (!child) goto cleanup;
+        workers[started++] = child;
+    }
+    while (!stopping_service()) {
+        DWORD index = WaitForMultipleObjects(started, workers, FALSE, 250);
+        if (index == WAIT_TIMEOUT) continue;
+        if (index < started) {
+            DWORD code;
+            if (GetExitCodeProcess(workers[index], &code) && code == 2) result = 2;
+            fprintf(stderr, "Bridge for %s exited\n", server_group[index].value[CFG_TARGET]);
+        }
+        goto cleanup;
+    }
+    result = 0;
+cleanup:
+    CloseHandle(job);
+    for (DWORD i = 0; i < started; i++) {
+        if (workers[i]) CloseHandle(workers[i]);
+    }
+    return result;
+}
+
 static int run_app(int argc, char **argv)
 {
     if (!load_settings(&argc, &argv)) {
         fputs("Cannot load settings.json or selected profile. Check --settings FILE and --profile NAME.\n", stderr);
         return 2;
+    }
+    if (server_group) {
+        // Create the shared default key once before any workers can race to open it.
+        for (int i = 0; i < server_group->group_size; i++) {
+            char **v = server_group[i].value;
+            if (!v[CFG_KEY_FILE] && v[CFG_TLS] && !strcmp(v[CFG_TLS], "true")) {
+                unsigned char key[KEY_BYTES];
+                bool ok = load_key(true, key);
+                SecureZeroMemory(key, sizeof key);
+                if (!ok) { fputs("Cannot prepare server TLS key\n", stderr); return 2; }
+                break;
+            }
+        }
+        return run_server();
     }
     int n = parse_args(argc, argv);
     if (service_mode && (n <= 0 || !option.socket)) return 2;
@@ -652,6 +734,13 @@ static void WINAPI service_start(DWORD count, LPWSTR *args)
 
 int main(int argc, char **argv)
 {
+    if (argc == 7 && !strcmp(argv[1], "--worker") && !strcmp(argv[3], "--settings") &&
+        !strcmp(argv[5], "--profile")) {
+        if (!*argv[2] || strlen(argv[2]) > 2 || strspn(argv[2], "0123456789") != strlen(argv[2])) return 2;
+        worker_index = atoi(argv[2]);
+        service_mode = true;
+        return run_app(argc - 2, argv + 2);
+    }
     if (argc < 2 || strcmp(argv[1], "--service")) return run_app(argc, argv);
     if (argc != 6 || strcmp(argv[2], "--settings") || strcmp(argv[4], "--profile") ||
         strlen(argv[3]) < 3 || argv[3][1] != ':' ||

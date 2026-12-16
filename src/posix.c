@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/wait.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <termios.h>
@@ -311,12 +312,74 @@ static char *choose(bool list, bool serial)
     return target;
 }
 
+static int run_profile(int argc, char **argv);
+
+static int run_server(int argc, char **argv)
+{
+    pid_t workers[32];
+    int started = 0, result = 1;
+    struct sigaction action = {0};
+    action.sa_handler = interrupt;
+    sigemptyset(&action.sa_mask);
+    if (sigaction(SIGINT, &action, NULL) || sigaction(SIGTERM, &action, NULL) ||
+        sigaction(SIGHUP, &action, NULL)) return 1;
+    for (int i = 0; i < server_group->group_size && !stopping; i++) {
+        struct profile *item = server_group + i;
+        fprintf(stderr, "%s -> %s\n", item->value[CFG_TARGET], item->value[CFG_LISTEN]);
+        pid_t pid = fork();
+        if (pid < 0) { perror("fork"); goto cleanup; }
+        if (!pid) {
+            int fd = open("/dev/null", O_RDWR);
+            if (fd < 0 || dup2(fd, 0) < 0 || dup2(fd, 1) < 0) _exit(1);
+            if (fd > 2) close(fd);
+            if (!apply_profile(item, &argc, &argv)) _exit(2);
+            _exit(run_profile(argc, argv));
+        }
+        workers[started++] = pid;
+    }
+    while (!stopping) {
+        int status;
+        pid_t pid = waitpid(-1, &status, WNOHANG);
+        if (!pid) { usleep(50000); continue; }
+        if (pid < 0 && errno == EINTR) continue;
+        if (pid > 0) {
+            for (int i = 0; i < started; i++) if (workers[i] == pid) workers[i] = 0;
+            if (WIFEXITED(status) && WEXITSTATUS(status) == 2) result = 2;
+        }
+        break;
+    }
+cleanup:
+    for (int i = 0; i < started; i++) if (workers[i]) kill(workers[i], SIGTERM);
+    for (int i = 0; i < started; i++) if (workers[i])
+        while (waitpid(workers[i], NULL, 0) < 0 && errno == EINTR) {}
+    return stopping ? 0 : result;
+}
+
 int main(int argc, char **argv)
 {
     if (!load_settings(&argc, &argv)) {
         fputs("Cannot load settings.json or selected profile. Check --settings FILE and --profile NAME.\n", stderr);
         return 2;
     }
+    if (server_group) {
+        // Create the shared default key once before any workers can race to open it.
+        for (int i = 0; i < server_group->group_size; i++) {
+            char **v = server_group[i].value;
+            if (!v[CFG_KEY_FILE] && v[CFG_TLS] && !strcmp(v[CFG_TLS], "true")) {
+                unsigned char key[KEY_BYTES];
+                bool ok = load_key(true, key);
+                mbedtls_platform_zeroize(key, sizeof key);
+                if (!ok) { fputs("Cannot prepare server TLS key\n", stderr); return 2; }
+                break;
+            }
+        }
+        return run_server(argc, argv);
+    }
+    return run_profile(argc, argv);
+}
+
+static int run_profile(int argc, char **argv)
+{
     const struct option flags[] = {
         {"baudrate",1,0,'b'}, {"databits",1,0,'d'}, {"stopbits",1,0,'s'},
         {"parity",1,0,'p'}, {"flow",1,0,'f'}, {"socket",1,0,'S'},
@@ -343,7 +406,7 @@ int main(int argc, char **argv)
         case 'l': choose(true, true); return 0;
         case 'v': puts("wio (TLS 1.3, console protocol v2)"); return 0;
         case 'h':
-            puts("wio [--settings FILE] [--profile NAME]\nwio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
+            puts("wio [--settings FILE] [--profile NAME | --server]\nwio [DEVICE | tcp://HOST:PORT] [-b 115200] [-d 8] [-s 1] [-p none] [-f none]\n"
                  "    [-T --tls] [TCP defaults to plaintext] [-S inet:127.0.0.1:5000] [-n no-reconnect] [-e local-echo] [-l list]");
             return 0;
         default: return 2;
