@@ -20,7 +20,7 @@ $script = curl.exe -fsSL https://raw.githubusercontent.com/itscherryade/wio/main
 
 ### Linux and macOS
 
-Linux supports x86-64 and ARM64. macOS requires Apple silicon and macOS 15 or later. Run the command in a native ARM64 shell.
+Linux supports x86-64 and ARM64. macOS requires Apple silicon and macOS 15 or later. Run the command in a native ARM64 shell. Releases cross-compile the Apple silicon executable on Linux and verify its architecture and ad hoc signature. Native Mac tests run weekly and on demand.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | bash

@@ -111,21 +111,26 @@ jobs:
         include:
           - {os: ubuntu-22.04, asset: wio-linux-x86_64, arch: x86_64}
           - {os: ubuntu-24.04-arm, asset: wio-linux-arm64, arch: aarch64}
-          - {os: macos-latest, asset: wio-macos-arm64, arch: arm64}
+          - {os: ubuntu-24.04, asset: wio-macos-arm64, arch: arm64}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Cross-build and inspect the Apple silicon executable
+        if: matrix.asset == 'wio-macos-arm64'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/macos-arm64.sh
       - name: Build and test the serial host and TLS clients
+        if: matrix.asset != 'wio-macos-arm64'
         env:
           ASSET: ${{ matrix.asset }}
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           test "$(uname -m)" = "$ARCH"
-          if [[ "$RUNNER_OS" == macOS ]]; then export MACOSX_DEPLOYMENT_TARGET=15.0; fi
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 4
           python3 tests/posix.py build/wio
