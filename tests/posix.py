@@ -173,6 +173,9 @@ with tempfile.TemporaryDirectory() as home:
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             address = "127.0.0.1:%d" % sock.getsockname()[1]
+        os.symlink(home + "/host.log", home + "/linked.log")
+        assert start(path, "--log", home + "/linked.log").wait(timeout=5) == 2
+        children.pop()
         host = start(path, "--tls", "-S", "inet:" + address)
         expect(host.stderr.fileno(), b"Connected")
         key = home + "/.ssh/wio/bridge.key"

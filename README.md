@@ -178,7 +178,7 @@ Use `wio --profile remote --no-color` to keep sender labels without highlighting
 
 In v0.3.1, run `wio --profile remote --log boot.log` to append received bytes to a local file. To save that choice, add `"logFile": "boot.log"` inside the profile in `settings.json`. Use `--no-log` to skip capture for one session. Logging defaults to off.
 
-Logs include device echoes and decrypted TLS output, so keep them private. They exclude wio colors, labels and status messages. Use a distinct absolute path per server entry for services. On Linux and macOS, existing files must be owned by the user and private (mode `0600`).
+Logs include device echoes and decrypted TLS output, so keep them private. They exclude wio colors, labels and status messages. Use a distinct absolute path per server entry for services. Choose an existing directory and a regular file path without a symlink at the end. On Linux and macOS, existing files must be owned by the user and private (mode `0600`).
 
 ## Start with saved settings
 

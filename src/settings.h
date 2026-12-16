@@ -164,7 +164,20 @@ static bool open_log(void)
         !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && info.nNumberOfLinks == 1) return true;
     CloseHandle(log_handle);
 #else
-    log_handle = open(log_path, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY, 0600);
+    // Resolve the directory separately so the final component cannot follow a link.
+    char directory[PATH_MAX], resolved[PATH_MAX];
+    const char *base = strrchr(log_path, '/');
+    size_t length = base ? (size_t)(base - log_path) + 1 : 1;
+    if (length >= sizeof directory) return false;
+    memcpy(directory, base ? log_path : ".", length);
+    directory[length] = 0;
+    base = base ? base + 1 : log_path;
+    if (!*base || !strcmp(base, ".") || !strcmp(base, "..") || strchr(base, '/') ||
+        !realpath(directory, resolved)) return false;
+    int parent = open(resolved, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    if (parent < 0) return false;
+    log_handle = openat(parent, base, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY, 0600);
+    close(parent);
     if (log_handle < 0) return false;
     struct stat st;
     if (!fstat(log_handle, &st) && S_ISREG(st.st_mode) && st.st_uid == geteuid() &&
@@ -186,9 +199,9 @@ static bool color_override, tags_override;
 // Remove output switches before deciding between profile and direct connection syntax.
 static bool output_args(int *argc, char **argv)
 {
-    int n = 1;
-    for (int i = 1; i < *argc; i++) {
-        const char *arg = argv[i];
+    int n = 1, i = 1;
+    while (i < *argc) {
+        char *arg = argv[i++];
         bool off = !strncmp(arg, "--no-", 5);
         const char *name = off ? arg + 5 : arg + (strncmp(arg, "--", 2) ? 0 : 2);
         if (!strncmp(arg, "--", 2) && (!strcmp(name, "color") || !strcmp(name, "colour"))) {
@@ -202,14 +215,14 @@ static bool output_args(int *argc, char **argv)
             log_path = NULL;
         } else if (!strcmp(arg, "--log") || !strncmp(arg, "--log=", 6)) {
             if (arg[5] == '=') log_path = arg + 6;
-            else if (++i < *argc && argv[i][0] != '-') log_path = argv[i];
+            else if (i < *argc && argv[i][0] != '-') log_path = argv[i++];
             else return false;
             if (!*log_path) return false;
             log_override = true;
         } else {
-            argv[n++] = argv[i];
+            argv[n++] = arg;
             if (!strcmp(arg, "--")) {
-                while (++i < *argc) argv[n++] = argv[i];
+                while (i < *argc) argv[n++] = argv[i++];
                 break;
             }
             if ((!strcmp(arg, "--settings") || !strcmp(arg, "--profile") ||
@@ -217,7 +230,7 @@ static bool output_args(int *argc, char **argv)
                  !strcmp(arg, "--databits") || !strcmp(arg, "--stopbits") ||
                  !strcmp(arg, "--parity") || !strcmp(arg, "--flow") ||
                  (strlen(arg) == 2 && arg[0] == '-' && strchr("bdspfS", arg[1]))) &&
-                i + 1 < *argc) argv[n++] = argv[++i];
+                i < *argc) argv[n++] = argv[i++];
         }
     }
     if (n < *argc) argv[n] = NULL;
