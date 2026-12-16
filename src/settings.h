@@ -156,7 +156,11 @@ static bool open_log(void)
 {
     if (!log_path) return true;
 #ifdef _WIN32
-    log_handle = CreateFileA(log_path, FILE_APPEND_DATA | FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
+    char resolved[MAX_PATH];
+    DWORD length = GetFullPathNameA(log_path, sizeof resolved, resolved, NULL);
+    if (length < 4 || length >= sizeof resolved || resolved[1] != ':' || resolved[2] != '\\' ||
+        strchr(resolved + 2, ':') || resolved[length - 1] == '\\') return false;
+    log_handle = CreateFileA(resolved, FILE_APPEND_DATA | FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
                             NULL, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
     if (log_handle == INVALID_HANDLE_VALUE) return false;
     BY_HANDLE_FILE_INFORMATION info;

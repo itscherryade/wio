@@ -263,6 +263,8 @@ int main(void)
     char directory[MAX_PATH], filename[MAX_PATH];
     assert(GetTempPathA(MAX_PATH, directory));
     assert(GetTempFileNameA(directory, "wio", 0, filename));
+    log_path = "boot.log:extra";
+    assert(!open_log());
     log_path = filename;
     assert(open_log() && log_received("a\0", 2));
     assert(CloseHandle(log_handle));
