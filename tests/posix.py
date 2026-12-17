@@ -203,7 +203,7 @@ with tempfile.TemporaryDirectory() as home:
             fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 8, 100, 0, 0))
             console = subprocess.Popen([sys.argv[1], "-n", "--tls", target], stdin=tty, stdout=tty, stderr=tty)
             children.append(console)
-            expect(screen, b"\033[1;7r\033[7;1H")
+            expect(screen, b"\033[1;7r\0338")
             expect(a.stderr.fileno(), b"3/8")
             for label, chunk in [
                 ("Shift + mav", b"MAV"), ("Ctrl-C", b"\x03"),
@@ -222,7 +222,7 @@ with tempfile.TemporaryDirectory() as home:
             os.write(master, b"first\r\nsecond\r\n")
             expect(screen, b"second")
             fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 6, 90, 0, 0))
-            expect(screen, b"\033[1;5r\033[5;1H")
+            expect(screen, b"\033[1;5r\0338")
             time.sleep(0.8)  # End the previous writer notification burst.
             a.stdin.write(b"uptime\r")
             expect(master, b"uptime\r")

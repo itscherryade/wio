@@ -95,7 +95,8 @@ static unsigned match_echo(const char *text, unsigned n)
 
 static bool display_serial(HANDLE out, const char *data, unsigned n)
 {
-    if (!display_handle || (!use_color && !sender_tags)) return write_all(out, data, n);
+    if (!display_handle) return write_all(out, data, n);
+    if (!use_color && !sender_tags) return terminal_write(out, data, n);
     unsigned offset = 0;
     while (offset < n) {
         unsigned end = offset;
@@ -106,7 +107,7 @@ static bool display_serial(HANDLE out, const char *data, unsigned n)
             tagged_slot = 0;
             prompt_len = 0;
             complex_line = false;
-            if (!write_all(out, data + offset, 1)) return false;
+            if (!terminal_write(out, data + offset, 1)) return false;
             offset++;
             continue;
         }
@@ -129,7 +130,7 @@ static bool display_serial(HANDLE out, const char *data, unsigned n)
                 tagged_slot = echo_slot;
             }
         }
-        bool ok = write_all(out, data + offset, end - offset);
+        bool ok = terminal_write(out, data + offset, end - offset);
         if (highlight && use_color) display_write("\033[39;49m");
         if (!ok) return false;
         for (; offset < end; offset++) {

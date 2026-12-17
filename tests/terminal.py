@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Exercise the real TCP renderer against a virtual serial device and tmux."""
+import os
+import select
+import shlex
+import socket
+import subprocess
+import sys
+import time
+
+
+def tmux(*args):
+    return subprocess.check_output(["tmux", "-L", server, "-f", "/dev/null", *args], text=True)
+
+
+def screen():
+    return tmux("capture-pane", "-p").splitlines()
+
+
+def cursor():
+    return tmux("display-message", "-p", "#{cursor_x},#{cursor_y}").strip()
+
+
+def wait_for(check):
+    deadline = time.monotonic() + 4
+    while time.monotonic() < deadline:
+        if check():
+            return
+        time.sleep(0.04)
+    raise AssertionError((cursor(), screen()))
+
+
+def banner():
+    lines = screen()
+    return "TCP 1/8" in lines[-1] and sum("TCP " in line for line in lines) == 1
+
+
+def send(data):
+    os.write(master, data)
+    time.sleep(0.1)
+
+
+server = "wio-test-%d" % os.getpid()
+binary = os.path.abspath(sys.argv[1])
+master, slave = os.openpty()
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    addr = "127.0.0.1:%d" % sock.getsockname()[1]
+host = subprocess.Popen([binary, "-n", os.ttyname(slave), "-S", "inet:" + addr],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, bufsize=0)
+try:
+    while True:
+        assert select.select([host.stderr], [], [], 5)[0]
+        line = host.stderr.readline()
+        assert line
+        if b"Connected" in line:
+            break
+    tmux("new-session", "-d", "-x", "80", "-y", "24",
+         "exec " + shlex.join([binary, "-n", "tcp://" + addr]))
+    wait_for(banner)
+    assert int(cursor().split(",")[1]) < 8, cursor()
+    send(b"\033[2J\033[Hboard# ")
+    wait_for(banner)
+    for split in (b"x\b\033[", b"\r\033[", b"\033[2"):
+        send(split)
+        send(b"J")
+        wait_for(banner)
+    send(b"\033[Hboard# ")
+    pos = cursor()
+    for width, height in [(80, 30), (79, 29), (78, 28), (77, 27), (76, 26),
+                          (75, 25), (74, 24), (73, 23), (80, 24)]:
+        tmux("resize-window", "-x", str(width), "-y", str(height))
+        time.sleep(0.12)
+        wait_for(banner)
+        assert cursor() == pos, (pos, cursor())
+    tmux("resize-window", "-x", "10", "-y", "2")
+    time.sleep(0.15)
+    tmux("resize-window", "-x", "80", "-y", "24")
+    wait_for(banner)
+    send(b"\033[r" + b"line\r\n" * 26)
+    wait_for(banner)
+    assert screen()[-2] == "", screen()
+    send(b"\033[2J\033[Hsaved\0337\033[8;5H")
+    # Force a membership redraw between remote save and restore.
+    peer = subprocess.Popen([binary, "-n", "tcp://" + addr], stdin=subprocess.PIPE,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, bufsize=0)
+    try:
+        while True:
+            line = peer.stderr.readline()
+            assert line
+            if b"2/8" in line:
+                break
+        send(b"\0338!")
+        wait_for(lambda: screen()[0] == "saved!" and "TCP 2/8" in screen()[-1])
+    finally:
+        peer.terminate()
+        peer.wait(timeout=5)
+    wait_for(banner)
+    print("Status row, resize, saved cursor and scroll margin tests passed")
+finally:
+    subprocess.run(["tmux", "-L", server, "kill-server"], stderr=subprocess.DEVNULL)
+    host.terminate()
+    host.wait(timeout=5)
+    os.close(master)
+    os.close(slave)
