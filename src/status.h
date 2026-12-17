@@ -34,7 +34,7 @@ static int rows, columns;
 // Replay only validated color attributes after a temporary sender highlight.
 struct colors { char fg[96], bg[96]; };
 static struct colors device_colors, saved_colors;
-static bool redraw, remote_saved;
+static bool redraw, remote_saved, entering;
 static char local_bytes[MAX_PAYLOAD];
 static unsigned local_size;
 static ULONGLONG local_deadline;
@@ -92,6 +92,7 @@ static void status_begin(void)
 #else
     display_handle = isatty(1) && isatty(2);
 #endif
+    entering = true;
     redraw = true;
 }
 
@@ -133,6 +134,13 @@ static void status_draw(void)
         columns = width;
         snprintf(line, sizeof line, "\033[1;%dr\033" "8", rows - 1);
         display_write(line);
+        // The connection message ends with CRLF. If that left us on the
+        // reserved row, index from the preceding row to scroll just the
+        // serial area. Above the margin, up and index cancel each other.
+        if (entering) {
+            display_write("\033[A\033D");
+            entering = false;
+        }
         redraw = true;
     }
     if (!redraw) return;

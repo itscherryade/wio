@@ -65,6 +65,12 @@ try:
         send(split)
         send(b"J")
         wait_for(banner)
+    for key, reply in [("Tab", b"\rboard# echo \033[J"), ("Up", b"\rboard# history\033[J")]:
+        tmux("send-keys", key)
+        assert select.select([master], [], [], 3)[0]
+        os.read(master, 32)
+        send(reply)
+        wait_for(banner)
     send(b"\033[Hboard# ")
     pos = cursor()
     for width, height in [(80, 30), (79, 29), (78, 28), (77, 27), (76, 26),
@@ -128,6 +134,12 @@ try:
         assert screen()[0] == "board# " + typed, screen()
     tmux("send-keys", "C-t", "e")
     wait_for(lambda: any("Local echo off" in row for row in screen()) and banner())
+    # Start a second client from a shell already at the bottom of its pane.
+    tmux("new-window", "-n", "full",
+         "printf '\\033[24;1H'; exec " + shlex.join([binary, "-n", "tcp://" + addr]))
+    wait_for(lambda: "TCP 2/8" in screen()[-1])
+    send(b"prompt# ")
+    assert "prompt#" in screen()[-2] and "TCP 2/8" in screen()[-1], screen()
     print("Local echo and TCP controls passed")
     print("Status row, resize, saved cursor and scroll margin tests passed")
 finally:
