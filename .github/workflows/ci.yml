@@ -134,6 +134,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 4
           python3 tests/posix.py build/wio
+          if [[ "$ARCH" == x86_64 ]]; then python3 tests/terminal.py build/wio; fi
           bash tests/install.sh build/wio
       - name: Package executable
         env:

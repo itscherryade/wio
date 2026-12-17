@@ -68,9 +68,9 @@ Press **Ctrl-T**, then the command key. Only the host controls the physical seri
 | Key | Action |
 | --- | --- |
 | `?` / `q` | Show shortcuts / exit |
-| `e` | Toggle local echo |
+| `e` | Toggle local echo and show its new state |
 | `u` | List the host and connected clients as `username@hostname` |
-| `b` | Send a serial BREAK (250 ms on Windows) |
+| `b` | Local serial only. Send a BREAK (250 ms on Windows) |
 | `d` / `r` | Windows only. Toggle DTR / RTS. Hardware flow control reserves RTS. |
 | `m` | Windows only. Report CTS, DSR, DCD and RI |
 | **Ctrl-T** | Send a literal Ctrl-T to the target |
@@ -162,17 +162,19 @@ Anyone with the key can operate the console or impersonate the host. To revoke a
 
 ### Session status
 
-Interactive sessions reserve the last terminal row for status. Console output scrolls above it, including after a resize. The first client should see `TCP 1/8`. Connect a second client and check that both show `TCP 2/8`. The host is excluded from the count.
+Interactive sessions reserve the last terminal row for status. Console output starts below the connection message and scrolls above the status row. The row refreshes after clears and resizes. During a remote cursor save, updates wait for the corresponding restore. `--no-color` uses reverse video to separate status from serial output. The first client should see `TCP 1/8`. Connect a second client and check that both show `TCP 2/8`. The host is excluded from the count.
 
 ```text
- TCP 3/8  |  TLS 1.3  |  lee@lab sending  |  sam@desk  |  Ctrl-T ?
+ TCP 3/8 | TLS 1.3 | [3 lee@lab] sending | sam@desk | Ctrl-T ?
 ```
 
-The status row shows the active writer for two seconds. When the device echoes a command, wio tags the row with the client slot and reported name, such as `[3 sam@lab]`. Colors follow the slot. Delayed or mixed echoes may miss the tag. Names are self-reported. All clients can type at once.
+The status row shows the active writer for two seconds. Sender labels such as `[3 sam@lab]` stay in the status row so they never change how the shell wraps commands. Only echoed characters get the sender’s color. Matching is best effort for delayed echoes, edits and simultaneous input. Names are self-reported. All clients can type at once.
+
+Use `-e` for devices that do not echo. In an interactive TCP client, wio displays your input immediately and skips matching device echoes attributed to you for up to 1.5 seconds. Captured logs retain the original received bytes.
 
 With redirected output, stdout carries device bytes and stderr carries status messages.
 
-Use `wio --profile remote --no-color` to keep sender labels without highlighting. Add `--no-tags` to hide inline labels too. The session count and active writer remain visible. Save `"color": false` or `"senderTags": false` in a profile to change its defaults. The switches `--color` and `--tags` restore them for one session. Both spellings of `--colour` and `--no-colour` work.
+Use `wio --profile remote --no-color` to keep sender labels without highlighting. Add `--no-tags` to hide slot numbers too. The session count and active writer remain visible. Save `"color": false` or `"senderTags": false` in a profile to change its defaults. The switches `--color` and `--tags` restore them for one session. Both spellings of `--colour` and `--no-colour` work.
 
 ### Capture serial output
 

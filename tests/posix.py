@@ -203,7 +203,7 @@ with tempfile.TemporaryDirectory() as home:
             fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 8, 100, 0, 0))
             console = subprocess.Popen([sys.argv[1], "-n", "--tls", target], stdin=tty, stdout=tty, stderr=tty)
             children.append(console)
-            expect(screen, b"\033[1;7r\033[7;1H")
+            expect(screen, b"\033[1;7r\0338")
             expect(a.stderr.fileno(), b"3/8")
             for label, chunk in [
                 ("Shift + mav", b"MAV"), ("Ctrl-C", b"\x03"),
@@ -222,14 +222,14 @@ with tempfile.TemporaryDirectory() as home:
             os.write(master, b"first\r\nsecond\r\n")
             expect(screen, b"second")
             fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("HHHH", 6, 90, 0, 0))
-            expect(screen, b"\033[1;5r\033[5;1H")
+            expect(screen, b"\033[1;5r\0338")
             time.sleep(0.8)  # End the previous writer notification burst.
             a.stdin.write(b"uptime\r")
             expect(master, b"uptime\r")
-            expect(screen, b" sending")
-            os.write(master, b"uptime\r\nboard ready\r\n")
             name = f"{pwd.getpwuid(os.geteuid()).pw_name[:31]}@{socket.gethostname()[:32]}".encode()
-            expect(screen, b"\033[30;106m\r[1 " + name + b"] \033[Kuptime\033[39;49m")
+            expect(screen, b"[1 " + name + b"] sending")
+            os.write(master, b"uptime\r\nboard ready\r\n")
+            expect(screen, b"\033[30;106muptime\033[39;49m")
             expect(a.stdout.fileno(), b"uptime\r\nboard ready\r\n")
             expect(screen, b"Idle")
             extra = []
@@ -247,8 +247,8 @@ with tempfile.TemporaryDirectory() as home:
                 os.write(master, cmd + b"\r\n")
                 bg = palette[slot]
                 color = f"\033[{97 if bg < 100 else 30};{bg}m".encode()
-                expect(screen, color + f"\r[{slot+1} ".encode() + name + b"] board# \033[K" + cmd + b"\033[39;49m")
-            print("Eight full-row client colors and sender tags passed")
+                expect(screen, color + cmd + b"\033[39;49m")
+            print("Eight sender colors and status tags passed")
             for other in extra:
                 other.terminate()
                 other.wait(timeout=5)
@@ -269,11 +269,12 @@ with tempfile.TemporaryDirectory() as home:
                 time.sleep(0.8)
                 a.stdin.write(b"probe\r")
                 expect(master, b"probe\r")
-                expect(screen, b" sending")
+                activity = expect(screen, b" sending")
                 os.write(master, b"probe\r\n")
                 line = expect(screen, b"probe")
                 assert (b"\033[30;106m" in line) == colored, line
-                assert (b"[1 " + name in line) == tagged, line
+                assert (b"[1 " + name in activity) == tagged, activity
+                assert (b"\033[7m" in activity) != colored, activity
                 proc.terminate()
                 proc.wait(timeout=5)
                 expect(a.stderr.fileno(), b"2/8")

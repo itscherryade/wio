@@ -216,11 +216,14 @@ static int session(int fd, struct channel *remote)
                 if (command) {
                     command = false;
                     if (ch == 'q') return 0;
+                    if (ch != 20) redraw = true;
                     if (ch == 'u' && (remote || option.socket)) list_sessions();
-                    else if (ch == 'e') option.local_echo = !option.local_echo;
+                    else if (ch == 'e') toggle_echo();
                     else if (ch == 'b' && !remote) tcsendbreak(fd, 0);
                     else if (ch == 20) data[used++] = ch;
-                    else fputs("\r\nCtrl-T q quit, u users, e echo, b serial break, Ctrl-T literal\r\n", stderr);
+                    else if (ch == 'b') fputs("\r\nBREAK requires a local serial port\r\n", stderr);
+                    else fprintf(stderr, "\r\nCtrl-T q quit, %se echo, %sCtrl-T literal\r\n",
+                                 remote || option.socket ? "u users, " : "", remote ? "" : "b serial break, ");
                 } else if (ch == 20) command = true;
                 else data[used++] = ch;
             }
@@ -229,7 +232,7 @@ static int session(int fd, struct channel *remote)
         if (!n) continue;
         if (remote ? !send_frame(remote, SERIAL_BYTES, data, n) : !write_all(fd, data, n)) return 1;
         if (option.socket) announce_writer(NULL);
-        if (option.local_echo && !write_all(1, data, n)) return 2;
+        if (option.local_echo && !display_local(1, data, (unsigned)n)) return 2;
     }
     return 0;
 }

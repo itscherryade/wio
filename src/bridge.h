@@ -61,12 +61,13 @@ static unsigned echo_size;
 static unsigned char echo_slot, pending_slot;
 static unsigned char pending_echo[MAX_PAYLOAD];
 static unsigned pending_size;
-static ULONGLONG echo_deadline;
+static ULONGLONG echo_deadline, edit_deadline;
 
 static void remember_echo(unsigned char slot, const unsigned char *text, unsigned n)
 {
     ULONGLONG now = GetTickCount64();
     if (slot != pending_slot || now >= echo_deadline || n > MAX_PAYLOAD - pending_size) pending_size = 0;
+    edit_deadline = 0;
     pending_slot = slot;
     echo_deadline = now + 1500;
     memcpy(pending_echo + pending_size, text, n);
@@ -75,16 +76,28 @@ static void remember_echo(unsigned char slot, const unsigned char *text, unsigne
 
 static unsigned match_echo(const char *text, unsigned n)
 {
-    if (GetTickCount64() >= echo_deadline) pending_size = 0;
+    ULONGLONG now = GetTickCount64();
+    if (now >= echo_deadline) pending_size = 0;
     unsigned i = 0, j = 0;
     while (i < n && j < pending_size) {
         if (text[i] == '\n' && pending_echo[j] != '\n' && i && text[i-1] == '\r') {
             i++;
             continue;
         }
+        // ash redraws the edited suffix instead of returning DEL literally.
+        if ((pending_echo[j] == 127 || pending_echo[j] == '\b') &&
+            (text[i] == '\b' || text[i] == 27)) {
+            edit_deadline = now + 150;
+            j++;
+            break;
+        }
         if ((unsigned char)text[i] != pending_echo[j]) { pending_size = 0; break; }
         i++;
         j++;
+    }
+    if (now < edit_deadline) {
+        while (i < n && text[i] != '\r' && text[i] != '\n') i++;
+        if (i < n) edit_deadline = 0;
     }
     if (pending_size) {
         pending_size -= j;
@@ -93,52 +106,58 @@ static unsigned match_echo(const char *text, unsigned n)
     return i;
 }
 
-static bool display_serial(HANDLE out, const char *data, unsigned n)
+static bool render_bytes(HANDLE out, const char *data, unsigned n, unsigned highlighted, int slot)
 {
-    if (!display_handle || (!use_color && !sender_tags)) return write_all(out, data, n);
-    unsigned offset = 0;
-    while (offset < n) {
-        unsigned end = offset;
-        bool highlight = offset < echo_size;
-        unsigned limit = highlight && echo_size < n ? echo_size : n;
-        while (end < limit && data[end] != '\r' && data[end] != '\n') end++;
-        if (end == offset) {
-            tagged_slot = 0;
-            prompt_len = 0;
-            complex_line = false;
-            if (!write_all(out, data + offset, 1)) return false;
-            offset++;
+    if (!display_handle) return write_all(out, data, n);
+    if (highlighted) {
+        status_alert(slot);
+        status_draw();
+    }
+    unsigned i = 0;
+    // Never insert characters into the remote line editor's coordinate space.
+    // Scope colors to visible runs, leaving erases and cursor moves untouched.
+    while (use_color && i < highlighted && i < n) {
+        unsigned char ch = (unsigned char)data[i];
+        if (ansi != TEXT_BYTES || ch < 32 || ch == 127) {
+            if (!terminal_write(out, data + i, 1)) return false;
+            i++;
             continue;
         }
-        // Repaint a plain prompt only. Never replay device escape sequences.
-        if (highlight) {
-            if (use_color) display_write(slot_color(echo_slot));
-            if (!complex_line && !tagged_slot && prompt_len < (unsigned)columns) {
-                char tag[NAME_SIZE + 16];
-                const char *name = session_names[echo_slot];
-                snprintf(tag, sizeof tag, "\r[%u %s] ", (unsigned)echo_slot, *name ? name : "unknown");
-                display_write(sender_tags ? tag : "\r");
-                prompt[prompt_len] = 0;
-                display_write(prompt);
-                display_write("\033[K");
-                tagged_slot = echo_slot;
-            } else if (sender_tags && tagged_slot && tagged_slot != echo_slot) {
-                char tag[NAME_SIZE + 16];
-                snprintf(tag, sizeof tag, " [%u %s] ", (unsigned)echo_slot, session_names[echo_slot]);
-                display_write(tag);
-                tagged_slot = echo_slot;
-            }
-        }
-        bool ok = write_all(out, data + offset, end - offset);
-        if (highlight && use_color) display_write("\033[39;49m");
+        unsigned start = i;
+        while (i < highlighted && i < n && (unsigned char)data[i] >= 32 && data[i] != 127) i++;
+        display_write(slot_color(slot));
+        bool ok = write_all(out, data + start, i - start);
+        restore_colors();
         if (!ok) return false;
-        for (; offset < end; offset++) {
-            unsigned char ch = (unsigned char)data[offset];
-            if (ch < 32 || ch >= 127 || prompt_len >= sizeof prompt - 1) complex_line = true;
-            if (!complex_line) prompt[prompt_len++] = (char)ch;
-        }
     }
-    return true;
+    return terminal_write(out, data + i, n - i);
+}
+
+static bool display_local(HANDLE out, const char *data, unsigned n)
+{
+    if (!display_handle) return write_all(out, data, n);
+    ULONGLONG now = GetTickCount64();
+    if (now >= local_deadline || n > sizeof local_bytes - local_size) local_size = 0;
+    if (n <= sizeof local_bytes) {
+        memcpy(local_bytes + local_size, data, n);
+        local_size += n;
+        local_deadline = now + 1500;
+    }
+    return render_bytes(out, data, n, view.self ? n : 0, view.self);
+}
+
+static bool display_serial(HANDLE out, const char *data, unsigned n)
+{
+    // Suppress only a matching echo of our own input on the interactive display.
+    // Another client's echo must remain visible even if the text is identical.
+    unsigned skip = 0;
+    if (local_size && GetTickCount64() >= local_deadline) local_size = 0;
+    if (local_size && (echo_size ? echo_slot == view.self : !view.self)) {
+        while (skip < n && skip < local_size && data[skip] == local_bytes[skip]) skip++;
+        local_size = skip < n ? 0 : local_size - skip;
+        if (local_size) memmove(local_bytes, local_bytes + skip, local_size);
+    }
+    return render_bytes(out, data + skip, n - skip, echo_size > skip ? echo_size - skip : 0, echo_slot);
 }
 
 static bool membership_changed;
@@ -206,6 +225,7 @@ static void drop_peer(int i)
 static void stop_bridge(void)
 {
     pending_size = echo_size = 0;
+    edit_deadline = 0;
     host_notify_after = 0;
     while (peer_count) drop_peer(0);
     membership_changed = false;

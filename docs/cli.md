@@ -60,7 +60,7 @@ The TLS host creates a 32-byte key at `%USERPROFILE%\.ssh\wio\bridge.key` on Win
 
 ## Session output
 
-`--no-color` disables wio highlighting. `--no-tags` hides inline sender labels. Use `--color` and `--tags` to enable them. Both default to true and override `color` and `senderTags` in the selected profile. `--colour` and `--no-colour` are aliases. Device escape sequences pass through unchanged.
+`--no-color` disables wio highlighting. `--no-tags` hides the slot number in the status row. Use `--color` and `--tags` to enable them. Both default to true and override `color` and `senderTags` in the selected profile. `--colour` and `--no-colour` are aliases. The interactive display reserves the bottom row when the device clears the screen or resets its scrolling region. Redirected output and logs preserve the original bytes.
 
 Use `--log FILE` to append the received byte stream, or `--no-log` to override a saved `logFile`. Relative paths resolve from the working directory. Use a different file per port in a server array. A single `--log FILE` cannot be shared by the group. A log open or write failure stops the session. Capture files can contain sensitive device output and grow until stopped.
 

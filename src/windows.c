@@ -406,7 +406,12 @@ static enum result session(HANDLE port, struct channel *remote)
             if (interactive && prefix) {
                 prefix = false;
                 DWORD status;
-                if (tcp && c != 0 && strchr("bmdr?", c)) {
+                if (c != option.prefix_code) redraw = true;
+                if (tcp && c == 'b') {
+                    fputs("\r\nBREAK requires a local serial port\r\n", stderr);
+                    continue;
+                }
+                if (tcp && c != 0 && strchr("mdr?", c)) {
                     fprintf(stderr, "\r\nTCP: Ctrl-T then q quit, u users, e echo, Ctrl-T literal\r\n");
                     continue;
                 }
@@ -416,7 +421,7 @@ static enum result session(HANDLE port, struct channel *remote)
                 case '?':
                     fprintf(stderr, "\r\nCtrl-T then q quit, u users, e echo, b break, d DTR, r RTS, m modem status, Ctrl-T literal\r\n");
                     continue;
-                case 'e': option.local_echo = !option.local_echo; continue;
+                case 'e': toggle_echo(); continue;
                 case 'b':
                     if (!SetCommBreak(port)) return RETRY;
                     Sleep(250);
@@ -450,7 +455,7 @@ static enum result session(HANDLE port, struct channel *remote)
         }
         if (count && !(tcp ? send_frame(remote, SERIAL_BYTES, keyboard, count) : write_all(port, keyboard, count))) return FAILED;
         if (count && option.socket) announce_writer(NULL);
-        if (option.local_echo && !write_all(output, keyboard, count)) return FAILED;
+        if (count && option.local_echo && !display_local(output, keyboard, count)) return FAILED;
         SetEvent(consumed);
     }
 }

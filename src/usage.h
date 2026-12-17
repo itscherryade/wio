@@ -56,7 +56,7 @@ static void usage(void)
     help_row("    --color", "Enable highlighting (default)");
     help_row("    --no-color", "Disable highlighting and help colors");
     help_row("    --tags", "Show sender labels (default)");
-    help_row("    --no-tags", "Hide inline sender labels");
+    help_row("    --no-tags", "Hide sender slot labels");
     help_row("    --log FILE", "Append received bytes to a file");
     help_row("    --no-log", "Disable file logging (default)");
     puts("");
