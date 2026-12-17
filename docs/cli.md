@@ -2,6 +2,15 @@
 
 [wio](../README.md) is a serial terminal for Windows, Linux and macOS. A local session opens one serial device. A host also listens for TCP connections. A client connects to the host without opening a local serial port.
 
+## Update the running copy
+
+| Command | Behavior |
+| --- | --- |
+| `wio update --check` | Fetch the stable checksum manifest and report whether the executable matches. |
+| `wio update` | Download, verify and install the stable binary if it differs. |
+
+Both commands skip profile loading and return zero on success, including when the installed build differs during a check. An error returns a nonzero exit code. Neither command runs automatically. Use a writable installation owned by your account. Windows uses Windows PowerShell. Linux and macOS use Bash, curl and either sha256sum or shasum. Use the shell installer for a specific tag.
+
 ## Choose a connection
 
 | Task | Command |

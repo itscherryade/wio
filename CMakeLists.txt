@@ -12,6 +12,12 @@ set(MBEDTLS_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/src/wio_tls_config.h" CACHE
 FetchContent_MakeAvailable(mbedtls)
 add_executable(wio src/posix.c src/options.c)
 target_compile_definitions(wio PRIVATE WIO_POSIX)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS scripts/update.sh)
+file(READ scripts/update.sh update_script HEX)
+string(REGEX REPLACE "(..)" "0x\\1," update_bytes "${update_script}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/update_script.h"
+    "static const char update_script[] = {${update_bytes}0};\n")
+target_include_directories(wio PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_options(wio PRIVATE -Wall -Wextra)
 target_link_libraries(wio PRIVATE mbedtls mbedx509 mbedcrypto)
 install(TARGETS wio RUNTIME DESTINATION bin)

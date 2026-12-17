@@ -61,6 +61,8 @@ static void usage(void)
     help_row("    --no-log", "Disable file logging (default)");
     puts("");
     heading("Information", color);
+    help_row("wio update --check", "Compare with the latest stable release");
+    help_row("wio update", "Install the latest stable release");
     help_row("-v, --version", "Show version");
     help_row("-h, --help", "Show this help");
     puts("\n  Ctrl-T then ? for commands, Ctrl-T then q to quit.");

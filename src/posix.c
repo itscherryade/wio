@@ -66,6 +66,7 @@ static bool write_all(int fd, const char *buf, unsigned n)
 #include "bridge.h"
 #include "settings.h"
 #include "usage.h"
+#include "update.h"
 
 static bool load_key(bool host, unsigned char *key)
 {
@@ -363,6 +364,7 @@ cleanup:
 
 int main(int argc, char **argv)
 {
+    if (argc > 1 && !strcmp(argv[1], "update")) return update_wio(argc, argv);
     if (!output_args(&argc, argv) || !load_settings(&argc, &argv)) {
         fputs("Invalid output options or settings.json profile. Check --settings FILE and --profile NAME.\n", stderr);
         return 2;

@@ -9,7 +9,12 @@ try {
     & "$PSScriptRoot\tls-build.ps1" $vs
     $lib = 'build\mbedtls-3.6.8-static'
     $libraries = "$lib\library\mbedtls.lib $lib\library\mbedx509.lib $lib\library\mbedcrypto.lib $lib\3rdparty\everest\everest.lib $lib\3rdparty\p256-m\p256m.lib bcrypt.lib"
-    $flags = '/nologo /std:c11 /Isrc /W4 /WX /O2 /MT /D_CRT_SECURE_NO_WARNINGS /external:Ibuild\mbedtls-3.6.8\include /external:W0 /Fobuild\'
+    $script = Get-Content -LiteralPath scripts/update.ps1 -Raw
+    $command = 'powershell.exe -NoLogo -NoProfile -NonInteractive -Command "' + $script + '"'
+    $units = [int[]]$command.ToCharArray()
+    ('static wchar_t update_command[] = {' + ($units -join ',') + ',0};') |
+        Set-Content -LiteralPath build/update_script.h -Encoding ascii
+    $flags = '/Ibuild /nologo /std:c11 /Isrc /W4 /WX /O2 /MT /D_CRT_SECURE_NO_WARNINGS /external:Ibuild\mbedtls-3.6.8\include /external:W0 /Fobuild\'
     $compile = "cl $flags $libraries src\options.c src\windows.c /Fewio.exe"
     if ($Analyze) {
         # Exclude SDK headers while retaining diagnostics for all project headers.

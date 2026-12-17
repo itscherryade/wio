@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+bash tests/update.sh "$1"
 export HOME
 HOME=$(mktemp -d)
 trap 'rm -rf "$HOME"' EXIT
