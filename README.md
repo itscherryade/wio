@@ -28,6 +28,17 @@ curl -fsSL https://raw.githubusercontent.com/itscherryade/wio/main/install.sh | 
 
 Review [install.sh](install.sh) or [install.ps1](install.ps1) before running remote code. Rerun the script to upgrade or set `WIO_VERSION` to a published tag to pin a version. The [release binaries](https://github.com/itscherryade/wio/releases/latest) are unsigned. The [checksums](https://github.com/itscherryade/wio/releases/latest/download/SHA256SUMS.txt) come from the same release.
 
+### Update wio
+
+```sh
+wio update --check
+wio update
+```
+
+The first command compares the executable with the latest stable release without installing anything. The second replaces the copy you ran only if the checksums differ. This can switch a preview or custom build back to stable. If `wio -h` does not list `update`, rerun the installer above once a release with the updater is available.
+
+wio verifies the download against the release SHA-256 manifest and runs `--version` before replacement. Settings, keys and PATH stay unchanged. Restart active sessions to use the new binary. On Windows the previous executable is saved as `wio.exe.previous`. Update service installations separately during maintenance.
+
 ## Bring up a board
 
 Run `wio -h` or `wio --help` for options grouped by task. Use `wio --no-color -h` for plain headings. Redirected help is always plain text.

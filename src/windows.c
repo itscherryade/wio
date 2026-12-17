@@ -20,6 +20,7 @@ static bool write_all(HANDLE h, const char *buf, DWORD n);
 #include "bridge.h"
 #include "settings.h"
 #include "usage.h"
+#include "update.h"
 
 static int port_number(const char *s)
 {
@@ -724,6 +725,7 @@ static void WINAPI service_start(DWORD count, LPWSTR *args)
 
 int main(int argc, char **argv)
 {
+    if (argc > 1 && !strcmp(argv[1], "update")) return update_wio(argc, argv);
     if ((argc == 7 || (argc == 8 && !strcmp(argv[7], "--no-log"))) && !strcmp(argv[1], "--worker") && !strcmp(argv[3], "--settings") &&
         !strcmp(argv[5], "--profile")) {
         if (!*argv[2] || strlen(argv[2]) > 2 || strspn(argv[2], "0123456789") != strlen(argv[2])) return 2;
