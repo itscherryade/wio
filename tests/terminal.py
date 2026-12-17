@@ -112,6 +112,23 @@ try:
     assert "wold" in styled and "106m" in styled, repr(styled)
     send(b"\r\nnext")
     assert "44m" in tmux("capture-pane", "-p", "-e").split("next")[0].split("wold")[-1]
+    for key, message in [("?", "Ctrl-T q quit"), ("u", "(you)"),
+                         ("b", "BREAK requires"), ("e", "Local echo on")]:
+        tmux("send-keys", "C-t", key)
+        wait_for(lambda: any(message in row for row in screen()) and banner())
+        assert "b serial break" not in "\n".join(screen())
+    send(b"\033[0m\033[2J\033[Hboard# ")
+    typed = ""
+    for letter in "hello":
+        tmux("send-keys", "-l", letter)
+        assert select.select([master], [], [], 3)[0] and os.read(master, 1) == letter.encode()
+        typed += letter
+        wait_for(lambda: screen()[0] == "board# " + typed)
+        send(letter.encode())
+        assert screen()[0] == "board# " + typed, screen()
+    tmux("send-keys", "C-t", "e")
+    wait_for(lambda: any("Local echo off" in row for row in screen()) and banner())
+    print("Local echo and TCP controls passed")
     print("Status row, resize, saved cursor and scroll margin tests passed")
 finally:
     subprocess.run(["tmux", "-L", server, "kill-server"], stderr=subprocess.DEVNULL)

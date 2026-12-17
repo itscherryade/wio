@@ -106,17 +106,17 @@ static unsigned match_echo(const char *text, unsigned n)
     return i;
 }
 
-static bool display_serial(HANDLE out, const char *data, unsigned n)
+static bool render_bytes(HANDLE out, const char *data, unsigned n, unsigned highlighted, int slot)
 {
     if (!display_handle) return write_all(out, data, n);
-    if (echo_size) {
-        status_alert(echo_slot);
+    if (highlighted) {
+        status_alert(slot);
         status_draw();
     }
     unsigned i = 0;
     // Never insert characters into the remote line editor's coordinate space.
     // Scope colors to visible runs, leaving erases and cursor moves untouched.
-    while (use_color && i < echo_size && i < n) {
+    while (use_color && i < highlighted && i < n) {
         unsigned char ch = (unsigned char)data[i];
         if (ansi != TEXT_BYTES || ch < 32 || ch == 127) {
             if (!terminal_write(out, data + i, 1)) return false;
@@ -124,13 +124,40 @@ static bool display_serial(HANDLE out, const char *data, unsigned n)
             continue;
         }
         unsigned start = i;
-        while (i < echo_size && i < n && (unsigned char)data[i] >= 32 && data[i] != 127) i++;
-        display_write(slot_color(echo_slot));
+        while (i < highlighted && i < n && (unsigned char)data[i] >= 32 && data[i] != 127) i++;
+        display_write(slot_color(slot));
         bool ok = write_all(out, data + start, i - start);
         restore_colors();
         if (!ok) return false;
     }
     return terminal_write(out, data + i, n - i);
+}
+
+static bool display_local(HANDLE out, const char *data, unsigned n)
+{
+    if (!display_handle) return write_all(out, data, n);
+    ULONGLONG now = GetTickCount64();
+    if (now >= local_deadline || n > sizeof local_bytes - local_size) local_size = 0;
+    if (n <= sizeof local_bytes) {
+        memcpy(local_bytes + local_size, data, n);
+        local_size += n;
+        local_deadline = now + 1500;
+    }
+    return render_bytes(out, data, n, view.self ? n : 0, view.self);
+}
+
+static bool display_serial(HANDLE out, const char *data, unsigned n)
+{
+    // Suppress only a matching echo of our own input on the interactive display.
+    // Another client's echo must remain visible even if the text is identical.
+    unsigned skip = 0;
+    if (local_size && GetTickCount64() >= local_deadline) local_size = 0;
+    if (local_size && (echo_size ? echo_slot == view.self : !view.self)) {
+        while (skip < n && skip < local_size && data[skip] == local_bytes[skip]) skip++;
+        local_size = skip < n ? 0 : local_size - skip;
+        if (local_size) memmove(local_bytes, local_bytes + skip, local_size);
+    }
+    return render_bytes(out, data + skip, n - skip, echo_size > skip ? echo_size - skip : 0, echo_slot);
 }
 
 static bool membership_changed;

@@ -35,6 +35,17 @@ static int rows, columns;
 struct colors { char fg[96], bg[96]; };
 static struct colors device_colors, saved_colors;
 static bool redraw, remote_saved;
+static char local_bytes[MAX_PAYLOAD];
+static unsigned local_size;
+static ULONGLONG local_deadline;
+
+static void toggle_echo(void)
+{
+    option.local_echo = !option.local_echo;
+    local_size = 0;
+    fprintf(stderr, "\r\nLocal echo %s\r\n", option.local_echo ? "on" : "off");
+    redraw = true;
+}
 enum ansi_state { TEXT_BYTES, ESCAPE_BYTE, CSI_BYTES, STRING_BYTES, STRING_ESCAPE };
 static enum ansi_state ansi;
 static char parameters[96];
@@ -61,6 +72,7 @@ static void status_end(void)
         display_handle = 0;
 #endif
     }
+    local_size = 0;
     rows = columns = 0;
     ansi = TEXT_BYTES;
     remote_saved = false;
