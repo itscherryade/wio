@@ -96,6 +96,22 @@ try:
         peer.terminate()
         peer.wait(timeout=5)
     wait_for(banner)
+    send(b"\033[2J\033[H\033[32;44mboard# ")
+    tmux("send-keys", "-l", "world")
+    assert select.select([master], [], [], 3)[0] and os.read(master, 5) == b"world"
+    send(b"world")
+    wait_for(lambda: screen()[0] == "board# world" and "[1 " in screen()[-1])
+    assert cursor() == "12,0" and "Ctrl-T ?" in screen()[-1]
+    send(b"\b\b")
+    tmux("send-keys", "BSpace")
+    assert select.select([master], [], [], 3)[0] and os.read(master, 1) in (b"\x7f", b"\b")
+    send(b"\b\033[Jld\b\b")
+    wait_for(banner)
+    assert screen()[0] == "board# wold" and cursor() == "9,0", screen()
+    styled = tmux("capture-pane", "-p", "-e").splitlines()[0]
+    assert "wold" in styled and "106m" in styled, repr(styled)
+    send(b"\r\nnext")
+    assert "44m" in tmux("capture-pane", "-p", "-e").split("next")[0].split("wold")[-1]
     print("Status row, resize, saved cursor and scroll margin tests passed")
 finally:
     subprocess.run(["tmux", "-L", server, "kill-server"], stderr=subprocess.DEVNULL)

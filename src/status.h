@@ -31,10 +31,9 @@ static HANDLE display_handle;
 static DWORD display_mode;
 #endif
 static int rows, columns;
-static char prompt[512];
-static unsigned prompt_len;
-static bool complex_line;
-static unsigned char tagged_slot;
+// Replay only validated color attributes after a temporary sender highlight.
+struct colors { char fg[96], bg[96]; };
+static struct colors device_colors, saved_colors;
 static bool redraw, remote_saved;
 enum ansi_state { TEXT_BYTES, ESCAPE_BYTE, CSI_BYTES, STRING_BYTES, STRING_ESCAPE };
 static enum ansi_state ansi;
@@ -65,9 +64,7 @@ static void status_end(void)
     rows = columns = 0;
     ansi = TEXT_BYTES;
     remote_saved = false;
-    tagged_slot = 0;
-    prompt_len = 0;
-    complex_line = false;
+    device_colors = saved_colors = (struct colors){0};
     view = (struct session_view){0};
 }
 
@@ -130,6 +127,7 @@ static void status_draw(void)
     redraw = false;
     char label[240], activity[96];
     if (!view.expires) snprintf(activity, sizeof activity, "Idle");
+    else if (sender_tags) snprintf(activity, sizeof activity, "[%d %s] sending", view.writer, session_names[view.writer]);
     else snprintf(activity, sizeof activity, "%s sending", session_names[view.writer]);
     int used = snprintf(label, sizeof label, " TCP %d/%d | %s", view.count, MAX_PEERS,
                         use_tls ? "TLS 1.3" : "PLAINTEXT");
@@ -148,6 +146,43 @@ static void status_draw(void)
     display_write(line);
 }
 
+static void remember_colors(void)
+{
+    if (strspn(parameters, "0123456789;:") != parameter_count) return;
+    const char *p = parameters;
+    for (;;) {
+        const char *end = p + strcspn(p, ";");
+        unsigned long code = strtoul(p, NULL, 10);
+        if ((code == 38 || code == 48 || code == 58) && *end && !memchr(p, ':', (size_t)(end - p))) {
+            const char *mode = end + 1;
+            int parts = *mode == '2' ? 4 : 2;
+            while (parts-- && *end) {
+                end++;
+                end += strcspn(end, ";");
+            }
+        }
+        char *field = NULL;
+        if (!code) device_colors = (struct colors){0};
+        if ((code >= 30 && code <= 39) || (code >= 90 && code <= 97)) field = device_colors.fg;
+        if ((code >= 40 && code <= 49) || (code >= 100 && code <= 107)) field = device_colors.bg;
+        if (field) {
+            size_t length = (size_t)(end - p);
+            memcpy(field, p, length);
+            field[length] = 0;
+        }
+        if (!*end) break;
+        p = end + 1;
+    }
+}
+
+static void restore_colors(void)
+{
+    char sgr[208];
+    snprintf(sgr, sizeof sgr, "\033[%s;%sm", *device_colors.fg ? device_colors.fg : "39",
+             *device_colors.bg ? device_colors.bg : "49");
+    display_write(sgr);
+}
+
 // Inspect terminal output only. Logs and bridge traffic retain the original bytes.
 static void observe_byte(unsigned char ch)
 {
@@ -163,9 +198,9 @@ static void observe_byte(unsigned char ch)
         ansi = TEXT_BYTES;
         if (ch == '[') { ansi = CSI_BYTES; parameter_count = 0; }
         else if (ch && strchr("]PX^_", ch)) ansi = STRING_BYTES;
-        else if (ch == '7') remote_saved = true;
-        else if (ch == '8') { remote_saved = false; redraw = true; }
-        else if (ch == 'c') { remote_saved = false; redraw = true; }
+        else if (ch == '7') { remote_saved = true; saved_colors = device_colors; }
+        else if (ch == '8') { device_colors = saved_colors; remote_saved = false; redraw = true; }
+        else if (ch == 'c') { device_colors = (struct colors){0}; remote_saved = false; redraw = true; }
         return;
     }
     if (ch < 0x40 || ch > 0x7e) {
@@ -174,6 +209,7 @@ static void observe_byte(unsigned char ch)
     }
     ansi = TEXT_BYTES;
     parameters[parameter_count] = 0;
+    if (ch == 'm') remember_colors();
     if (ch == 'J') redraw = true;
     if (!parameter_count && (ch == 's' || ch == 'u')) {
         remote_saved = ch == 's';
